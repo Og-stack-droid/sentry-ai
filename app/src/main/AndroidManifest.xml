@@ -1,8 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Not required, so the app installs and can explain itself on camera-less devices.
-         The CAMERA permission is added in Phase 3, when the camera is first used. -->
+    <!-- Requested only when the user opens Live Scanner. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+
+    <!-- Not required, so the app installs and can explain itself on camera-less devices. -->
+    <uses-feature
+        android:name="android.hardware.camera"
+        android:required="false" />
     <uses-feature
         android:name="android.hardware.camera.any"
         android:required="false" />

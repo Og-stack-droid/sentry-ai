@@ -1,0 +1,61 @@
+package com.sentryai.app.data.settings
+
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import com.sentryai.app.domain.settings.AppSettings
+import com.sentryai.app.domain.settings.Sensitivity
+import com.sentryai.app.domain.settings.SettingsRepository
+import java.io.IOException
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.map
+
+@Singleton
+class DataStoreSettingsRepository @Inject constructor(
+    private val store: DataStore<Preferences>,
+) : SettingsRepository {
+
+    private object Keys {
+        val SENSITIVITY = stringPreferencesKey("sensitivity")
+        val CONFIDENCE = floatPreferencesKey("confidence_threshold")
+        val PERFORMANCE_STATS = booleanPreferencesKey("show_performance_stats")
+    }
+
+    override val settings: Flow<AppSettings> = store.data
+        .catch { error ->
+            // An unreadable file falls back to defaults instead of crashing.
+            if (error is IOException) emit(emptyPreferences()) else throw error
+        }
+        .map { prefs ->
+            AppSettings(
+                sensitivity = AppSettings.sensitivityFrom(prefs[Keys.SENSITIVITY]),
+                confidenceThreshold = AppSettings.clampConfidence(
+                    prefs[Keys.CONFIDENCE] ?: AppSettings.DEFAULT_CONFIDENCE,
+                ),
+                showPerformanceStats = prefs[Keys.PERFORMANCE_STATS] ?: true,
+            )
+        }
+
+    override suspend fun setSensitivity(value: Sensitivity) {
+        store.edit { it[Keys.SENSITIVITY] = value.name }
+    }
+
+    override suspend fun setConfidenceThreshold(value: Float) {
+        store.edit { it[Keys.CONFIDENCE] = AppSettings.clampConfidence(value) }
+    }
+
+    override suspend fun setShowPerformanceStats(value: Boolean) {
+        store.edit { it[Keys.PERFORMANCE_STATS] = value }
+    }
+
+    override suspend fun reset() {
+        store.edit { it.clear() }
+    }
+}
