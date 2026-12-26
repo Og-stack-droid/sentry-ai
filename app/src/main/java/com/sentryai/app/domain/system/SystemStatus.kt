@@ -1,0 +1,17 @@
+package com.sentryai.app.domain.system
+
+/** Device facts the app depends on. Implemented in the data layer. */
+interface DeviceCapabilities {
+    fun hasCamera(): Boolean
+    fun hasAsset(name: String): Boolean
+}
+
+data class SystemStatus(
+    val cameraAvailable: Boolean,
+    val detectionModelInstalled: Boolean,
+) {
+    val readyForDetection: Boolean
+        get() = cameraAvailable && detectionModelInstalled
+}
+
+const val DETECTION_MODEL_ASSET = "efficientdet_lite0.tflite"

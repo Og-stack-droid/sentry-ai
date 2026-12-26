@@ -1,0 +1,28 @@
+# Architecture
+
+A single `app` module with package-level layers. Dependencies point inward:
+
+    features -> domain <- data
+                  ^
+                  di binds data implementations to domain interfaces
+
+| Package      | Holds                                              |
+|--------------|----------------------------------------------------|
+| `core`       | Shared UI theme and utilities                      |
+| `domain`     | Plain Kotlin models, interfaces and use cases      |
+| `data`       | Android, database and ML implementations           |
+| `features`   | Compose screens and ViewModels, one folder each    |
+| `navigation` | Destinations and the navigation graph              |
+| `di`         | Hilt modules                                       |
+
+## Decisions
+
+- **One module for now.** It keeps builds and setup simple. The package boundaries
+  allow a later split into Gradle modules.
+- **Domain has no Android imports.** Tracking, scene reasoning and question answering
+  can then be tested on the JVM without a device.
+- **Services are interfaces** (first example: `DeviceCapabilities`), so tests use fakes
+  and a local generative model can later replace the rule-based reasoner.
+- **AGP 9 built-in Kotlin**, with KSP (not kapt) for annotation processing.
+- **No INTERNET permission declared**, and backups are disabled, to keep data on the
+  device. Check the merged manifest after adding ML libraries in Phase 4.
