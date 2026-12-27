@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Matrix
 import android.util.Size
+import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.Preview
@@ -25,7 +26,7 @@ data class FrameInfo(
     val usingFront: Boolean,
 )
 
-data class BoundCamera(val usingFront: Boolean, val canSwitch: Boolean)
+data class BoundCamera(val usingFront: Boolean, val canSwitch: Boolean, val hasTorch: Boolean)
 
 /** Owns the CameraX use cases. Frames are processed locally and never stored. */
 class CameraXController @Inject constructor(
@@ -35,6 +36,7 @@ class CameraXController @Inject constructor(
     private var provider: ProcessCameraProvider? = null
     private var analysis: ImageAnalysis? = null
     private var usingFront = false
+    private var camera: Camera? = null
 
     /** Call on the main thread. Throws if no camera can be opened. */
     suspend fun bind(
@@ -78,7 +80,7 @@ class CameraXController @Inject constructor(
             .build()
 
         cameraProvider.unbindAll()
-        cameraProvider.bindToLifecycle(
+        val bound = cameraProvider.bindToLifecycle(
             owner,
             if (useFront) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA,
             preview,
@@ -86,7 +88,21 @@ class CameraXController @Inject constructor(
         )
         analysis = imageAnalysis
         usingFront = useFront
-        return BoundCamera(usingFront = useFront, canSwitch = hasBack && hasFront)
+        camera = bound
+        return BoundCamera(
+            usingFront = useFront,
+            canSwitch = hasBack && hasFront,
+            hasTorch = bound.cameraInfo.hasFlashUnit(),
+        )
+    }
+
+    fun setTorch(on: Boolean) {
+        camera?.cameraControl?.enableTorch(on)
+    }
+
+    /** 0 is no zoom, 1 is the most the camera allows. */
+    fun setZoom(linear: Float) {
+        camera?.cameraControl?.setLinearZoom(linear.coerceIn(0f, 1f))
     }
 
     /**
@@ -135,6 +151,7 @@ class CameraXController @Inject constructor(
     fun unbind() {
         analysis?.clearAnalyzer()
         analysis = null
+        camera = null
         provider?.unbindAll()
     }
 

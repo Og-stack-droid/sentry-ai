@@ -11,7 +11,10 @@ import com.sentryai.app.data.camera.FrameInfo
 import com.sentryai.app.data.detection.MediaPipeDetector
 import com.sentryai.app.data.detection.MediaPipeEmbedder
 import com.sentryai.app.domain.camera.FrameRateMeter
+import com.sentryai.app.domain.detection.BoundingBox
 import com.sentryai.app.domain.events.ZonePreset
+import com.sentryai.app.domain.scene.ColorNamer
+import com.sentryai.app.domain.scene.MotionGate
 import com.sentryai.app.domain.history.SessionRecorder
 import com.sentryai.app.domain.scene.LiveSceneStore
 import com.sentryai.app.domain.scene.ScenePipeline
@@ -45,6 +48,9 @@ data class ScannerState(
     val showStats: Boolean = false,
     val error: String? = null,
     val teachMessage: String? = null,
+    val hasTorch: Boolean = false,
+    val torchOn: Boolean = false,
+    val zoom: Float = 0f,
     /** Bumped by Retry so the screen binds the camera again. */
     val attempt: Int = 0,
 )
@@ -74,6 +80,8 @@ class ScannerViewModel @Inject constructor(
     private var pendingTeach: Pair<TrackedObject, String>? = null
 
     private val relabeler = Relabeler()
+    private val motion = MotionGate()
+    private var still = false
 
     // Only touched on the analysis thread.
     private var lastProcessedNanos = 0L
@@ -93,7 +101,10 @@ class ScannerViewModel @Inject constructor(
             stopAnalysis()
             val bound = camera.bind(owner, surfaceProvider, _state.value.preferFront)
             _state.update {
-                it.copy(preferFront = bound.usingFront, canSwitch = bound.canSwitch, error = null)
+                it.copy(
+                    preferFront = bound.usingFront, canSwitch = bound.canSwitch,
+                    hasTorch = bound.hasTorch, torchOn = false, zoom = 0f, error = null,
+                )
             }
             startAnalysis()
         } catch (e: CancellationException) {
@@ -135,6 +146,17 @@ class ScannerViewModel @Inject constructor(
         }
     }
 
+    fun toggleTorch() {
+        val on = !_state.value.torchOn
+        camera.setTorch(on)
+        _state.update { it.copy(torchOn = on) }
+    }
+
+    fun setZoom(value: Float) {
+        camera.setZoom(value)
+        _state.update { it.copy(zoom = value) }
+    }
+
     fun togglePause() {
         val pause = !_state.value.paused
         _state.update { it.copy(paused = pause) }
@@ -158,6 +180,8 @@ class ScannerViewModel @Inject constructor(
         // Queued behind any frame in progress, so nothing stale survives the reset.
         camera.runOnAnalysisThread {
             pipeline.reset()
+            motion.reset()
+            still = false
             recorder.stop(System.currentTimeMillis())
             meter.reset()
             lastProcessedNanos = 0L
@@ -166,7 +190,8 @@ class ScannerViewModel @Inject constructor(
     }
 
     private fun wantsFrame(timestampNanos: Long): Boolean =
-        timestampNanos - lastProcessedNanos >= MIN_FRAME_INTERVAL_NANOS
+        timestampNanos - lastProcessedNanos >=
+            if (still && settings.batterySaver) STILL_INTERVAL_NANOS else MIN_FRAME_INTERVAL_NANOS
 
     // Runs on the analysis thread.
     private fun onFrame(bitmap: Bitmap, frame: FrameInfo) {
@@ -183,12 +208,15 @@ class ScannerViewModel @Inject constructor(
 
             val now = System.currentTimeMillis()
             val update = pipeline.process(detections, settings, finished, now)
-            store.publish(update, now)
-            recorder.record(update, settings, now)
+            still = motion.isStill(update.objects.map { it.box }, finished)
+            val objects = update.objects.map { it.copy(color = colorOf(bitmap, it.box)) }
+            val coloured = update.copy(objects = objects)
+            store.publish(coloured, now)
+            recorder.record(coloured, settings, now)
             val fps = meter.onFrame(frame.timestampNanos)
             _state.update {
                 it.copy(
-                    objects = update.objects,
+                    objects = objects,
                     imageWidth = frame.width,
                     imageHeight = frame.height,
                     inferenceMs = finished - started,
@@ -202,6 +230,19 @@ class ScannerViewModel @Inject constructor(
         } catch (e: OutOfMemoryError) {
             fail("The device ran out of memory. Close other apps and retry.")
         }
+    }
+
+    /** Samples a grid from the middle of the box, where the object most likely is. */
+    private fun colorOf(bitmap: Bitmap, box: BoundingBox): String? {
+        val pixels = IntArray(GRID * GRID) { i ->
+            val x = box.left + (box.right - box.left) * (0.25f + 0.5f * (i % GRID) / (GRID - 1))
+            val y = box.top + (box.bottom - box.top) * (0.25f + 0.5f * (i / GRID) / (GRID - 1))
+            bitmap.getPixel(
+                (x * bitmap.width).toInt().coerceIn(0, bitmap.width - 1),
+                (y * bitmap.height).toInt().coerceIn(0, bitmap.height - 1),
+            )
+        }
+        return ColorNamer.name(pixels)
     }
 
     private fun fail(message: String) {
@@ -221,5 +262,8 @@ class ScannerViewModel @Inject constructor(
     private companion object {
         /** At most 10 analyses a second, to save battery and heat. */
         const val MIN_FRAME_INTERVAL_NANOS = 100_000_000L
+        /** Battery saver, when nothing moves. */
+        const val STILL_INTERVAL_NANOS = 500_000_000L
+        const val GRID = 8
     }
 }

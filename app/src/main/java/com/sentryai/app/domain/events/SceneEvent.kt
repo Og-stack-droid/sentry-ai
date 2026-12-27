@@ -2,7 +2,7 @@ package com.sentryai.app.domain.events
 
 import com.sentryai.app.domain.detection.BoundingBox
 
-enum class EventType { ENTERED, LEFT, ZONE_ENTERED, ZONE_LEFT, SCENE_CHANGED }
+enum class EventType { ENTERED, LEFT, ZONE_ENTERED, ZONE_LEFT, SCENE_CHANGED, LEFT_BEHIND, MISSING }
 
 data class SceneEvent(
     val type: EventType,

@@ -2,7 +2,7 @@
 
 On-device vision and scene-analysis assistant for Android (min SDK 26).
 
-**Status: version 0.9.0. Phases 8 and 9 await a build and device test.** See `docs/CHECKLIST.md`.
+**Status: version 0.10.0. Phases 8 to 10 (batch 1) await a build and device test.** See `docs/CHECKLIST.md`.
 
 ## Build the APK
 

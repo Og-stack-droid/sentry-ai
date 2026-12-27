@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import com.sentryai.app.domain.events.ZonePreset
 import com.sentryai.app.domain.settings.AppSettings
+import com.sentryai.app.domain.settings.Option
 import com.sentryai.app.domain.settings.Sensitivity
 import com.sentryai.app.domain.settings.SettingsRepository
 import java.io.IOException
@@ -32,6 +33,7 @@ class DataStoreSettingsRepository @Inject constructor(
         val ALERTS = booleanPreferencesKey("alerts_enabled")
         val ALERT_LABELS = stringSetPreferencesKey("alert_labels")
         val ZONE_ALERTS = booleanPreferencesKey("zone_alerts")
+        fun option(option: Option) = booleanPreferencesKey("option_" + option.name.lowercase())
         val MATCH = floatPreferencesKey("match_threshold")
     }
 
@@ -51,6 +53,10 @@ class DataStoreSettingsRepository @Inject constructor(
                 alertsEnabled = prefs[Keys.ALERTS] ?: false,
                 alertLabels = prefs[Keys.ALERT_LABELS] ?: setOf("person"),
                 zoneAlerts = prefs[Keys.ZONE_ALERTS] ?: true,
+                itemAlerts = prefs[Keys.option(Option.ITEM_ALERTS)] ?: true,
+                spokenAlerts = prefs[Keys.option(Option.SPOKEN_ALERTS)] ?: false,
+                nightOnly = prefs[Keys.option(Option.NIGHT_ONLY)] ?: false,
+                batterySaver = prefs[Keys.option(Option.BATTERY_SAVER)] ?: false,
                 matchThreshold = (prefs[Keys.MATCH] ?: 0.70f).coerceIn(0.5f, 0.9f),
             )
         }
@@ -88,6 +94,10 @@ class DataStoreSettingsRepository @Inject constructor(
 
     override suspend fun setMatchThreshold(value: Float) {
         store.edit { it[Keys.MATCH] = value.coerceIn(0.5f, 0.9f) }
+    }
+
+    override suspend fun setOption(option: Option, value: Boolean) {
+        store.edit { it[Keys.option(option)] = value }
     }
 
     override suspend fun reset() {

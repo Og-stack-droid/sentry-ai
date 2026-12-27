@@ -7,6 +7,7 @@ import com.sentryai.app.domain.history.ConversationRepository
 import com.sentryai.app.domain.history.SessionRecorder
 import com.sentryai.app.domain.scene.LiveSceneStore
 import com.sentryai.app.domain.settings.AppSettings
+import com.sentryai.app.domain.settings.Option
 import com.sentryai.app.domain.settings.Sensitivity
 import com.sentryai.app.domain.settings.SettingsRepository
 import com.sentryai.app.domain.teach.TaughtRepository
@@ -46,6 +47,9 @@ class SettingsViewModel @Inject constructor(
 
     fun setMatchThreshold(value: Float) =
         viewModelScope.launch { repository.setMatchThreshold(value) }
+
+    fun setOption(option: Option, value: Boolean) =
+        viewModelScope.launch { repository.setOption(option, value) }
 
     fun setAlerts(value: Boolean) = viewModelScope.launch { repository.setAlertsEnabled(value) }
 

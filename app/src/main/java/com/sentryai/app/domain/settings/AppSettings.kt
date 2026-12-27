@@ -14,6 +14,10 @@ data class AppSettings(
     val alertsEnabled: Boolean = false,
     val alertLabels: Set<String> = setOf("person"),
     val zoneAlerts: Boolean = true,
+    val itemAlerts: Boolean = true,
+    val spokenAlerts: Boolean = false,
+    val nightOnly: Boolean = false,
+    val batterySaver: Boolean = false,
     /** How alike an object must look to a taught one to take its name. */
     val matchThreshold: Float = 0.70f,
 ) {

@@ -1,6 +1,7 @@
 package com.sentryai.app.domain.history
 
 import com.sentryai.app.domain.alerts.AlertNotifier
+import com.sentryai.app.domain.alerts.Announcer
 import com.sentryai.app.domain.events.EventType
 import com.sentryai.app.domain.events.SceneEvent
 import com.sentryai.app.domain.scene.SceneDescription
@@ -44,7 +45,13 @@ class SessionRecorderTest {
     private val notifier = object : AlertNotifier {
         override fun show(event: SceneEvent) = true
     }
-    private val recorder = SessionRecorder(history, notifier, CoroutineScope(Dispatchers.Unconfined))
+    private val spoken = mutableListOf<String>()
+    private val announcer = object : Announcer {
+        override fun speak(text: String) {
+            spoken += text
+        }
+    }
+    private val recorder = SessionRecorder(history, notifier, announcer, CoroutineScope(Dispatchers.Unconfined))
 
     private fun entered(time: Long) = SceneUpdate(
         emptyList(),

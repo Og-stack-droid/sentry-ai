@@ -34,3 +34,10 @@
 - [ ] Phase 9: teach your own objects
   - [x] Written, matching logic unit tested
   - [ ] Build passes and accuracy checked on device
+
+- [ ] Phase 10, batch 1: torch and zoom, colour names, spoken alerts, alert hours,
+  left behind, missing, "where is", daily summary, CSV export, battery saver
+  - [x] Written
+  - [ ] Build passes and checked on device
+- [ ] Phase 10, batch 2: text reading, barcodes, draw to teach, gallery photos, drawn zones,
+  event snapshots, hands-free voice, centring vibration, charts, backup of taught objects

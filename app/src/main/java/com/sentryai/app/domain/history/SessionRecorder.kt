@@ -2,6 +2,7 @@ package com.sentryai.app.domain.history
 
 import com.sentryai.app.domain.alerts.AlertNotifier
 import com.sentryai.app.domain.alerts.AlertPolicy
+import com.sentryai.app.domain.alerts.Announcer
 import com.sentryai.app.domain.scene.SceneUpdate
 import com.sentryai.app.domain.settings.AppSettings
 import javax.inject.Inject
@@ -18,11 +19,12 @@ import kotlinx.coroutines.launch
 class SessionRecorder(
     private val history: HistoryRepository,
     private val notifier: AlertNotifier,
+    private val announcer: Announcer,
     scope: CoroutineScope,
 ) {
     @Inject
-    constructor(history: HistoryRepository, notifier: AlertNotifier) :
-        this(history, notifier, CoroutineScope(SupervisorJob() + Dispatchers.IO))
+    constructor(history: HistoryRepository, notifier: AlertNotifier, announcer: Announcer) :
+        this(history, notifier, announcer, CoroutineScope(SupervisorJob() + Dispatchers.IO))
 
     private sealed interface Command {
         data class Record(val update: SceneUpdate, val settings: AppSettings, val timeMs: Long) : Command
@@ -65,9 +67,16 @@ class SessionRecorder(
         when (command) {
             is Command.Record -> {
                 val update = command.update
-                val notified = policy.select(update.events, command.settings, command.timeMs)
-                    .filter { notifier.show(it) }
-                    .toSet()
+                val alerts = policy.select(update.events, command.settings, command.timeMs)
+                if (command.settings.spokenAlerts && alerts.isNotEmpty()) {
+                    // One sentence, so later alerts do not cut off earlier ones.
+                    announcer.speak(alerts.joinToString(". ") { it.message.replace(Regex(" #\\d+"), "") })
+                }
+                val notified = if (command.settings.alertsEnabled) {
+                    alerts.filter { notifier.show(it) }.toSet()
+                } else {
+                    emptySet()
+                }
                 val id = sessionId
                     ?: history.startSession(command.timeMs, command.settings).also { sessionId = it }
                 history.recordScene(

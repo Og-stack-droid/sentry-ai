@@ -33,6 +33,7 @@ import com.sentryai.app.core.ui.openAppSettings
 import com.sentryai.app.domain.alerts.AlertPolicy
 import com.sentryai.app.domain.events.ZonePreset
 import com.sentryai.app.domain.settings.AppSettings
+import com.sentryai.app.domain.settings.Option
 import com.sentryai.app.domain.settings.Sensitivity
 import kotlin.math.roundToInt
 
@@ -117,6 +118,9 @@ fun SettingsRoute(viewModel: SettingsViewModel = hiltViewModel()) {
                 Text("Show performance statistics", Modifier.weight(1f))
                 Switch(checked = settings.showPerformanceStats, onCheckedChange = { viewModel.setShowStats(it) })
             }
+            OptionRow("Battery saver when nothing moves", settings.batterySaver) {
+                viewModel.setOption(Option.BATTERY_SAVER, it)
+            }
         }
 
         SectionCard("Notifications") {
@@ -137,7 +141,16 @@ fun SettingsRoute(viewModel: SettingsViewModel = hiltViewModel()) {
                 Text("Notifications are blocked for this app.")
                 OutlinedButton(onClick = { openAppSettings(context) }) { Text("Open app settings") }
             }
-            if (settings.alertsEnabled) {
+            OptionRow("Speak alerts aloud", settings.spokenAlerts) {
+                viewModel.setOption(Option.SPOKEN_ALERTS, it)
+            }
+            if (settings.alertsEnabled || settings.spokenAlerts) {
+                OptionRow("Items left behind or missing", settings.itemAlerts) {
+                    viewModel.setOption(Option.ITEM_ALERTS, it)
+                }
+                OptionRow("Only from 10 pm to 6 am", settings.nightOnly) {
+                    viewModel.setOption(Option.NIGHT_ONLY, it)
+                }
                 Text("Alert me when these enter the view")
                 AlertPolicy.CHOICES.chunked(3).forEach { row ->
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -203,5 +216,13 @@ fun SettingsRoute(viewModel: SettingsViewModel = hiltViewModel()) {
             },
             dismissButton = { TextButton(onClick = { confirmReset = false }) { Text("Cancel") } },
         )
+    }
+}
+
+@Composable
+private fun OptionRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, Modifier.weight(1f))
+        Switch(checked = checked, onCheckedChange = onChange)
     }
 }

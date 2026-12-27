@@ -53,7 +53,7 @@ fun DetectionOverlay(
             drawRect(accent, corner, boxSize(item.box), style = Stroke(width = 2.dp.toPx()))
 
             val label = measurer.measure(
-                "${item.label} ${(item.score * 100).roundToInt()}% #${item.id}",
+                "${item.color?.let { "$it " }.orEmpty()}${item.label} ${(item.score * 100).roundToInt()}% #${item.id}",
                 TextStyle(color = Color.Black, fontSize = 12.sp),
             )
             val labelSize = Size(label.size.width.toFloat(), label.size.height.toFloat())

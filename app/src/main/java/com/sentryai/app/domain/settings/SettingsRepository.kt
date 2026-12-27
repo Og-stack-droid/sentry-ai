@@ -13,5 +13,8 @@ interface SettingsRepository {
     suspend fun setAlertLabel(label: String, enabled: Boolean)
     suspend fun setZoneAlerts(value: Boolean)
     suspend fun setMatchThreshold(value: Float)
+    suspend fun setOption(option: Option, value: Boolean)
     suspend fun reset()
 }
+
+enum class Option { ITEM_ALERTS, SPOKEN_ALERTS, NIGHT_ONLY, BATTERY_SAVER }

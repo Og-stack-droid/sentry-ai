@@ -2,6 +2,7 @@ package com.sentryai.app.domain.scene
 
 import com.sentryai.app.domain.detection.Detection
 import com.sentryai.app.domain.events.ChangeDetector
+import com.sentryai.app.domain.events.ItemWatcher
 import com.sentryai.app.domain.events.SceneEvent
 import com.sentryai.app.domain.settings.AppSettings
 import com.sentryai.app.domain.settings.Sensitivity
@@ -20,6 +21,7 @@ data class SceneUpdate(
 class ScenePipeline {
     private val tracker = ObjectTracker()
     private val changes = ChangeDetector()
+    private val items = ItemWatcher()
     private val analyzer = SceneAnalyzer()
 
     fun process(
@@ -38,7 +40,8 @@ class ScenePipeline {
         return SceneUpdate(
             objects = result.visible,
             description = analyzer.describe(result.visible),
-            events = changes.update(result, settings.zone, significantChange, wallClockMs),
+            events = changes.update(result, settings.zone, significantChange, wallClockMs) +
+                items.update(result.visible.mapTo(mutableSetOf()) { it.label }, elapsedMs, wallClockMs),
             newObjects = result.entered.size,
         )
     }
@@ -46,5 +49,6 @@ class ScenePipeline {
     fun reset() {
         tracker.reset()
         changes.reset()
+        items.reset()
     }
 }

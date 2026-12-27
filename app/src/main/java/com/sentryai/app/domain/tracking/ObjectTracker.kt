@@ -3,7 +3,13 @@ package com.sentryai.app.domain.tracking
 import com.sentryai.app.domain.detection.BoundingBox
 import com.sentryai.app.domain.detection.Detection
 
-data class TrackedObject(val id: Int, val label: String, val score: Float, val box: BoundingBox)
+data class TrackedObject(
+    val id: Int,
+    val label: String,
+    val score: Float,
+    val box: BoundingBox,
+    val color: String? = null,
+)
 
 data class TrackingConfig(
     /** Frames an object must be seen in before it counts. Filters out flicker. */

@@ -1,5 +1,9 @@
 package com.sentryai.app.features.history
 
+import android.content.ContentResolver
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -23,6 +27,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -35,14 +41,18 @@ import com.sentryai.app.domain.history.EventCategory
 import com.sentryai.app.domain.history.HistoryRepository
 import com.sentryai.app.domain.history.StoredEvent
 import com.sentryai.app.domain.history.search
+import com.sentryai.app.domain.history.toCsv
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.io.IOException
 import java.text.DateFormat
 import java.util.Date
 import javax.inject.Inject
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @HiltViewModel
 class HistoryViewModel @Inject constructor(private val repository: HistoryRepository) : ViewModel() {
@@ -50,6 +60,18 @@ class HistoryViewModel @Inject constructor(private val repository: HistoryReposi
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     suspend fun labels(sceneId: Long) = repository.sceneLabels(sceneId)
+
+    /** Writes to a file the user picked. Returns false if it could not be written. */
+    suspend fun export(resolver: ContentResolver, uri: Uri, csv: String): Boolean =
+        withContext(Dispatchers.IO) {
+            try {
+                resolver.openOutputStream(uri, "wt")?.use { it.write(csv.toByteArray()) } != null
+            } catch (_: IOException) {
+                false
+            } catch (_: SecurityException) {
+                false
+            }
+        }
 
     fun delete(id: Long) = viewModelScope.launch { repository.deleteEvent(id) }
 }
@@ -62,6 +84,20 @@ fun HistoryRoute(viewModel: HistoryViewModel = hiltViewModel()) {
     var selected by remember { mutableStateOf<StoredEvent?>(null) }
     val shown = remember(events, query, category) { events.search(query, category) }
     val format = remember { DateFormat.getDateTimeInstance() }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var exportMessage by remember { mutableStateOf<String?>(null) }
+    val save = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/csv"),
+    ) { uri ->
+        if (uri != null) {
+            val csv = toCsv(shown) { format.format(Date(it)) }
+            scope.launch {
+                val ok = viewModel.export(context.contentResolver, uri, csv)
+                exportMessage = if (ok) "Exported." else "The file could not be written."
+            }
+        }
+    }
 
     Column(
         modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 12.dp),
@@ -83,7 +119,12 @@ fun HistoryRoute(viewModel: HistoryViewModel = hiltViewModel()) {
                 FilterChip(selected = category == it, onClick = { category = it }, label = { Text(it.title) })
             }
         }
-        if (shown.isEmpty()) Text("No events to show.")
+        if (shown.isEmpty()) {
+            Text("No events to show.")
+        } else {
+            TextButton(onClick = { save.launch("sentry-events.csv") }) { Text("Export CSV") }
+        }
+        exportMessage?.let { Text(it) }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(shown, key = { it.id }) { event ->
                 Card(Modifier.fillMaxWidth().clickable { selected = event }) {

@@ -17,6 +17,9 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.material3.TextButton
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -153,6 +156,18 @@ private fun CameraContent(viewModel: ScannerViewModel) {
             state.error?.let {
                 Text(it, color = MaterialTheme.colorScheme.error)
                 Button(onClick = viewModel::retry) { Text("Retry") }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (state.hasTorch) {
+                    OutlinedButton(onClick = viewModel::toggleTorch) {
+                        Text(if (state.torchOn) "Torch off" else "Torch on")
+                    }
+                }
+                Slider(
+                    value = state.zoom,
+                    onValueChange = viewModel::setZoom,
+                    modifier = Modifier.weight(1f).semantics { contentDescription = "Zoom" },
+                )
             }
             state.teachMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
             OutlinedButton(

@@ -1,5 +1,6 @@
 package com.sentryai.app.domain.assistant
 
+import com.sentryai.app.domain.events.EventType
 import com.sentryai.app.domain.history.SceneSnapshot
 import com.sentryai.app.domain.history.StoredEvent
 import com.sentryai.app.domain.scene.SceneAnalyzer
@@ -17,6 +18,7 @@ data class AssistantContext(
     /** The object type last asked about, for follow-ups such as "where is it?". */
     val lastLabel: String? = null,
     val taughtNames: List<String> = emptyList(),
+    val todayStartMs: Long = 0,
 )
 
 data class Answer(val text: String, val label: String? = null)
@@ -31,6 +33,8 @@ class QuestionAnswerer {
 
         return when {
             q.isEmpty() -> Answer(HELP)
+            q.has("summary", "summarize", "summarise", "today") -> Answer(today(context), context.lastLabel)
+            q.startsWith("where") && follow != null -> Answer(find(follow, context), follow)
             q.has("changed", "change", "different") -> Answer(changes(context), context.lastLabel)
             q.has("earlier", "history", "happened", "recorded") || q.startsWith("what left") ->
                 Answer(history(context), context.lastLabel)
@@ -79,7 +83,7 @@ class QuestionAnswerer {
         return if (matches.isEmpty()) {
             seen(context, "nothing was detected $where of the image.")
         } else {
-            seen(context, "$where: " + matches.joinToString(", ") { it.label } + ".")
+            seen(context, "$where: " + matches.joinToString(", ") { listOfNotNull(it.color, it.label).joinToString(" ") } + ".")
         }
     }
 
@@ -100,6 +104,38 @@ class QuestionAnswerer {
         if (matches.isEmpty()) return seen(context, "no $label was detected.")
         val places = matches.joinToString(", ") { SceneAnalyzer.phrase(SceneAnalyzer.sideOf(it.box)) }
         return seen(context, "${matches.size} ${SceneAnalyzer.plural(label, matches.size)} detected, $places.")
+    }
+
+    private fun find(label: String, context: AssistantContext): String {
+        val now = context.objects.firstOrNull { it.label == label }
+        if (context.observedAt != null && now != null) {
+            val direction = when (SceneAnalyzer.sideOf(now.box)) {
+                Side.LEFT -> "Turn left."
+                Side.RIGHT -> "Turn right."
+                Side.CENTER -> "It is straight ahead."
+            }
+            val colour = now.color?.let { "$it " }.orEmpty()
+            return seen(context, "the $colour$label was ${SceneAnalyzer.phrase(SceneAnalyzer.sideOf(now.box))}. $direction")
+        }
+        val last = context.events.firstOrNull { it.label == label }
+        return if (last == null) {
+            "I have no record of a $label."
+        } else {
+            "It is not in the last view. Last record: ${last.message}."
+        }
+    }
+
+    private fun today(context: AssistantContext): String {
+        val today = context.events.filter { it.timeMs >= context.todayStartMs }
+        if (today.isEmpty()) return "Nothing has been recorded today."
+        val entered = today.filter { it.type == EventType.ENTERED }
+            .mapNotNull { it.label }
+            .groupingBy { it }.eachCount()
+            .entries.sortedByDescending { it.value }
+            .joinToString(", ") { "${it.value} ${SceneAnalyzer.plural(it.key, it.value)}" }
+        val alerts = today.count { it.notified }
+        return "Today: ${today.size} events and $alerts alerts." +
+            if (entered.isEmpty()) "" else " Entered the view: $entered."
     }
 
     private fun changes(context: AssistantContext): String {
@@ -135,6 +171,8 @@ class QuestionAnswerer {
             "Can you see a laptop?",
             "What changed?",
             "What is on the left?",
+            "Where is my phone?",
+            "Summarize today",
         )
 
         private const val HELP =

@@ -62,7 +62,8 @@ enum class EventCategory(val title: String) {
 
     fun matches(event: StoredEvent): Boolean = when (this) {
         ALL -> true
-        OBJECTS -> event.type == EventType.ENTERED || event.type == EventType.LEFT
+        OBJECTS -> event.type == EventType.ENTERED || event.type == EventType.LEFT ||
+            event.type == EventType.LEFT_BEHIND || event.type == EventType.MISSING
         ZONE -> event.type == EventType.ZONE_ENTERED || event.type == EventType.ZONE_LEFT
         SCENE -> event.type == EventType.SCENE_CHANGED
         ALERTS -> event.notified
@@ -71,3 +72,16 @@ enum class EventCategory(val title: String) {
 
 fun List<StoredEvent>.search(query: String, category: EventCategory): List<StoredEvent> =
     filter { category.matches(it) && it.message.contains(query.trim(), ignoreCase = true) }
+
+/** Spreadsheet text. Cells that could run as formulas are quoted with an apostrophe. */
+fun toCsv(events: List<StoredEvent>, formatTime: (Long) -> String): String {
+    fun cell(value: String): String {
+        val safe = if (value.firstOrNull() in listOf('=', '+', '-', '@')) "'$value" else value
+        return "\"" + safe.replace("\"", "\"\"") + "\""
+    }
+    val rows = events.map {
+        listOf(formatTime(it.timeMs), it.type.name, it.label.orEmpty(), it.message, it.sessionId.toString())
+    }
+    return (listOf(listOf("time", "type", "object", "message", "session")) + rows)
+        .joinToString("\r\n", postfix = "\r\n") { row -> row.joinToString(",") { cell(it) } }
+}

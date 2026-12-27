@@ -12,6 +12,7 @@ import com.sentryai.app.domain.scene.LiveSceneStore
 import com.sentryai.app.domain.teach.TaughtRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.text.DateFormat
+import java.util.Calendar
 import java.util.Date
 import javax.inject.Inject
 import kotlinx.coroutines.flow.SharingStarted
@@ -50,10 +51,17 @@ class AssistantViewModel @Inject constructor(
                     scenes = history.latestScenes(2),
                     events = history.events.first(),
                     lastLabel = lastLabel,
+                    todayStartMs = Calendar.getInstance().apply {
+                        set(Calendar.HOUR_OF_DAY, 0)
+                        set(Calendar.MINUTE, 0)
+                        set(Calendar.SECOND, 0)
+                        set(Calendar.MILLISECOND, 0)
+                    }.timeInMillis,
                     taughtNames = taught.samples.first().map { it.name }.distinct(),
                 ),
             )
             lastLabel = answer.label
+            if (text.lowercase().startsWith("where")) speaker.speak(answer.text)
             conversation.add(false, answer.text, System.currentTimeMillis())
         }
     }
