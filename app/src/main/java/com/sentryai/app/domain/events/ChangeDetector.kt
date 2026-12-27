@@ -16,8 +16,8 @@ class ChangeDetector {
         timeMs: Long,
     ): List<SceneEvent> {
         val events = mutableListOf<SceneEvent>()
-        fun add(type: EventType, message: String) {
-            events += SceneEvent(type, message, timeMs)
+        fun add(type: EventType, message: String, label: String? = null) {
+            events += SceneEvent(type, message, timeMs, label)
         }
 
         if (zone != zoneUsed) {
@@ -25,25 +25,25 @@ class ChangeDetector {
             zoneUsed = zone
         }
 
-        result.entered.forEach { add(EventType.ENTERED, "${it.label} #${it.id} entered the view") }
+        result.entered.forEach { add(EventType.ENTERED, "${it.label} #${it.id} entered the view", it.label) }
 
         if (zone != ZonePreset.OFF) {
             result.visible.forEach {
                 val inside = zone.contains(it.box)
                 if (inside && it.id !in inZone) {
                     inZone[it.id] = it.label
-                    add(EventType.ZONE_ENTERED, "${it.label} #${it.id} entered the zone")
+                    add(EventType.ZONE_ENTERED, "${it.label} #${it.id} entered the zone", it.label)
                 } else if (!inside && inZone.remove(it.id) != null) {
-                    add(EventType.ZONE_LEFT, "${it.label} #${it.id} left the zone")
+                    add(EventType.ZONE_LEFT, "${it.label} #${it.id} left the zone", it.label)
                 }
             }
         }
 
         result.left.forEach {
             if (inZone.remove(it.id) != null) {
-                add(EventType.ZONE_LEFT, "${it.label} #${it.id} left the zone")
+                add(EventType.ZONE_LEFT, "${it.label} #${it.id} left the zone", it.label)
             }
-            add(EventType.LEFT, "${it.label} #${it.id} left the view")
+            add(EventType.LEFT, "${it.label} #${it.id} left the view", it.label)
         }
 
         // Compare what is present with the last reported state, only when something changed.

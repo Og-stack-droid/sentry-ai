@@ -38,3 +38,12 @@ A single `app` module with package-level layers. Dependencies point inward:
 - Tracking is greedy IoU matching per label. An object must be seen in several frames
   before it counts, which suppresses flicker and duplicate events.
 - Scene text is rule based and describes 2D image positions only.
+
+## Storage and assistant (Phases 6 and 7)
+
+- Room schema version 1: user_settings -> sessions -> scenes -> detections and events,
+  with cascading deletes, plus conversation. A scene is saved only when events happen.
+  No migration exists yet because this is the first schema.
+- `user_settings` records the settings a session ran with; current settings stay in DataStore.
+- `SessionRecorder` processes writes and alerts in order, off the camera thread.
+- The assistant is rule based. Speech uses the phone's own engines.

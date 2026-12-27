@@ -3,6 +3,9 @@ package com.sentryai.app.features.settings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.sentryai.app.domain.events.ZonePreset
+import com.sentryai.app.domain.history.ConversationRepository
+import com.sentryai.app.domain.history.SessionRecorder
+import com.sentryai.app.domain.scene.LiveSceneStore
 import com.sentryai.app.domain.settings.AppSettings
 import com.sentryai.app.domain.settings.Sensitivity
 import com.sentryai.app.domain.settings.SettingsRepository
@@ -16,6 +19,9 @@ import kotlinx.coroutines.launch
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     private val repository: SettingsRepository,
+    private val conversation: ConversationRepository,
+    private val recorder: SessionRecorder,
+    private val store: LiveSceneStore,
 ) : ViewModel() {
     val settings: StateFlow<AppSettings> = repository.settings
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppSettings())
@@ -27,6 +33,19 @@ class SettingsViewModel @Inject constructor(
     fun setShowStats(value: Boolean) = viewModelScope.launch { repository.setShowPerformanceStats(value) }
 
     fun setZone(value: ZonePreset) = viewModelScope.launch { repository.setZone(value) }
+
+    fun setAlerts(value: Boolean) = viewModelScope.launch { repository.setAlertsEnabled(value) }
+
+    fun setAlertLabel(label: String, on: Boolean) =
+        viewModelScope.launch { repository.setAlertLabel(label, on) }
+
+    fun setZoneAlerts(value: Boolean) = viewModelScope.launch { repository.setZoneAlerts(value) }
+
+    fun clearData() {
+        recorder.clearHistory()
+        store.clear()
+        viewModelScope.launch { conversation.clear() }
+    }
 
     fun reset() = viewModelScope.launch { repository.reset() }
 }

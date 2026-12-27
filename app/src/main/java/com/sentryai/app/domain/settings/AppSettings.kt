@@ -11,11 +11,14 @@ data class AppSettings(
     val confidenceThreshold: Float = DEFAULT_CONFIDENCE,
     val showPerformanceStats: Boolean = true,
     val zone: ZonePreset = ZonePreset.OFF,
+    val alertsEnabled: Boolean = false,
+    val alertLabels: Set<String> = setOf("person"),
+    val zoneAlerts: Boolean = true,
 ) {
     companion object {
         const val MIN_CONFIDENCE = 0.25f
         const val MAX_CONFIDENCE = 0.90f
-        const val DEFAULT_CONFIDENCE = 0.50f
+        const val DEFAULT_CONFIDENCE = 0.60f
 
         fun clampConfidence(value: Float): Float =
             if (value.isNaN()) DEFAULT_CONFIDENCE else value.coerceIn(MIN_CONFIDENCE, MAX_CONFIDENCE)

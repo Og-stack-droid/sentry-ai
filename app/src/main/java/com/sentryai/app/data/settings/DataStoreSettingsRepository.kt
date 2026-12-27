@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import com.sentryai.app.domain.events.ZonePreset
 import com.sentryai.app.domain.settings.AppSettings
 import com.sentryai.app.domain.settings.Sensitivity
@@ -28,6 +29,9 @@ class DataStoreSettingsRepository @Inject constructor(
         val CONFIDENCE = floatPreferencesKey("confidence_threshold")
         val PERFORMANCE_STATS = booleanPreferencesKey("show_performance_stats")
         val ZONE = stringPreferencesKey("zone")
+        val ALERTS = booleanPreferencesKey("alerts_enabled")
+        val ALERT_LABELS = stringSetPreferencesKey("alert_labels")
+        val ZONE_ALERTS = booleanPreferencesKey("zone_alerts")
     }
 
     override val settings: Flow<AppSettings> = store.data
@@ -43,6 +47,9 @@ class DataStoreSettingsRepository @Inject constructor(
                 ),
                 showPerformanceStats = prefs[Keys.PERFORMANCE_STATS] ?: true,
                 zone = AppSettings.zoneFrom(prefs[Keys.ZONE]),
+                alertsEnabled = prefs[Keys.ALERTS] ?: false,
+                alertLabels = prefs[Keys.ALERT_LABELS] ?: setOf("person"),
+                zoneAlerts = prefs[Keys.ZONE_ALERTS] ?: true,
             )
         }
 
@@ -60,6 +67,21 @@ class DataStoreSettingsRepository @Inject constructor(
 
     override suspend fun setZone(value: ZonePreset) {
         store.edit { it[Keys.ZONE] = value.name }
+    }
+
+    override suspend fun setAlertsEnabled(value: Boolean) {
+        store.edit { it[Keys.ALERTS] = value }
+    }
+
+    override suspend fun setAlertLabel(label: String, enabled: Boolean) {
+        store.edit {
+            val current = it[Keys.ALERT_LABELS] ?: setOf("person")
+            it[Keys.ALERT_LABELS] = if (enabled) current + label else current - label
+        }
+    }
+
+    override suspend fun setZoneAlerts(value: Boolean) {
+        store.edit { it[Keys.ZONE_ALERTS] = value }
     }
 
     override suspend fun reset() {

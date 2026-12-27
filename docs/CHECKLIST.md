@@ -12,10 +12,16 @@
   - [ ] Build passes and checked on device
 - [ ] Phase 4: MediaPipe, EfficientDet-Lite0 model download, bounding boxes
   - [x] Written
-  - [ ] Build passes and checked on device
+  - [x] Build passes
+  - [ ] Accuracy limited to the model's 80 classes
 - [ ] Phase 5: tracking (IoU), scene intelligence, change detection
   - [x] Written, logic unit tested
   - [ ] Checked on device
 - [ ] Phase 6: Room, event history, persistence
+  - [x] Written
+  - [ ] Build passes and checked on device
+  - [ ] Room DAO tests and first migration (schema is version 1)
 - [ ] Phase 7: assistant, speech, notifications
+  - [x] Written, rules unit tested
+  - [ ] Build passes and checked on device
 - [ ] Phase 8: optimisation, tests, documentation, release APK

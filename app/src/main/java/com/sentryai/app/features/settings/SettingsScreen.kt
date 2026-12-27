@@ -1,5 +1,9 @@
 package com.sentryai.app.features.settings
 
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,6 +30,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sentryai.app.core.ui.ScreenColumn
 import com.sentryai.app.core.ui.SectionCard
 import com.sentryai.app.core.ui.openAppSettings
+import com.sentryai.app.domain.alerts.AlertPolicy
 import com.sentryai.app.domain.events.ZonePreset
 import com.sentryai.app.domain.settings.AppSettings
 import com.sentryai.app.domain.settings.Sensitivity
@@ -36,6 +41,13 @@ fun SettingsRoute(viewModel: SettingsViewModel = hiltViewModel()) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var confirmReset by remember { mutableStateOf(false) }
+    var confirmClear by remember { mutableStateOf(false) }
+    var permissionDenied by remember { mutableStateOf(false) }
+    val notificationPermission =
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+            permissionDenied = !it
+            viewModel.setAlerts(it)
+        }
     // Follows the finger while dragging; saved when released.
     var confidence by remember(settings.confidenceThreshold) {
         mutableFloatStateOf(settings.confidenceThreshold)
@@ -87,22 +99,74 @@ fun SettingsRoute(viewModel: SettingsViewModel = hiltViewModel()) {
         }
 
         SectionCard("Notifications") {
-            Text("Alerts are not built yet. Their controls arrive in Phase 7.")
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Alerts while the Scanner is open", Modifier.weight(1f))
+                Switch(
+                    checked = settings.alertsEnabled,
+                    onCheckedChange = { on ->
+                        if (on && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        } else {
+                            viewModel.setAlerts(on)
+                        }
+                    },
+                )
+            }
+            if (permissionDenied) {
+                Text("Notifications are blocked for this app.")
+                OutlinedButton(onClick = { openAppSettings(context) }) { Text("Open app settings") }
+            }
+            if (settings.alertsEnabled) {
+                Text("Alert me when these enter the view")
+                AlertPolicy.CHOICES.chunked(3).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        row.forEach { label ->
+                            val on = label in settings.alertLabels
+                            FilterChip(
+                                selected = on,
+                                onClick = { viewModel.setAlertLabel(label, !on) },
+                                label = { Text(label) },
+                            )
+                        }
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Zone entry and exit", Modifier.weight(1f))
+                    Switch(checked = settings.zoneAlerts, onCheckedChange = { viewModel.setZoneAlerts(it) })
+                }
+            }
         }
 
         SectionCard("Privacy") {
             Text("Camera frames are processed on this device and are not saved or uploaded.")
+            Text("Speech input uses your phone's speech app, which follows its own privacy rules.")
             OutlinedButton(onClick = { openAppSettings(context) }) { Text("Manage camera permission") }
         }
 
         SectionCard("Storage") {
-            Text("Only the settings on this screen are stored.")
+            Text("Stored on this phone: settings, event history and assistant chat.")
+            OutlinedButton(onClick = { confirmClear = true }) { Text("Clear history and chat") }
             OutlinedButton(onClick = { confirmReset = true }) { Text("Reset settings") }
         }
 
         SectionCard("About") {
             Text("SENTRY AI version $version")
         }
+    }
+
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            title = { Text("Clear history and chat?") },
+            text = { Text("Saved events and messages are deleted permanently.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.clearData()
+                    confirmClear = false
+                }) { Text("Clear") }
+            },
+            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Cancel") } },
+        )
     }
 
     if (confirmReset) {

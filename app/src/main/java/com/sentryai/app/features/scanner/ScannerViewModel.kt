@@ -11,6 +11,7 @@ import com.sentryai.app.data.camera.FrameInfo
 import com.sentryai.app.data.detection.MediaPipeDetector
 import com.sentryai.app.domain.camera.FrameRateMeter
 import com.sentryai.app.domain.events.ZonePreset
+import com.sentryai.app.domain.history.SessionRecorder
 import com.sentryai.app.domain.scene.LiveSceneStore
 import com.sentryai.app.domain.scene.ScenePipeline
 import com.sentryai.app.domain.settings.AppSettings
@@ -46,6 +47,7 @@ class ScannerViewModel @Inject constructor(
     private val camera: CameraXController,
     private val detector: MediaPipeDetector,
     private val store: LiveSceneStore,
+    private val recorder: SessionRecorder,
     repository: SettingsRepository,
 ) : ViewModel() {
     private val meter = FrameRateMeter()
@@ -110,6 +112,7 @@ class ScannerViewModel @Inject constructor(
         // Queued behind any frame in progress, so nothing stale survives the reset.
         camera.runOnAnalysisThread {
             pipeline.reset()
+            recorder.stop(System.currentTimeMillis())
             meter.reset()
             lastProcessedNanos = 0L
             _state.update { it.copy(objects = emptyList(), fps = null, inferenceMs = null) }
@@ -131,6 +134,7 @@ class ScannerViewModel @Inject constructor(
             val now = System.currentTimeMillis()
             val update = pipeline.process(detections, settings, finished, now)
             store.publish(update, now)
+            recorder.record(update, settings, now)
             val fps = meter.onFrame(frame.timestampNanos)
             _state.update {
                 it.copy(

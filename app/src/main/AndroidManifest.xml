@@ -10,6 +10,18 @@
 
     <!-- Requested only when the user opens Live Scanner. -->
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- Requested only when the user turns alerts on. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- Lets the app find the phone's speech engines on Android 11 and newer. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+        <intent>
+            <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
+        </intent>
+    </queries>
 
     <!-- Not required, so the app installs and can explain itself on camera-less devices. -->
     <uses-feature
@@ -29,7 +41,9 @@
 
         <activity
             android:name=".MainActivity"
-            android:exported="true">
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

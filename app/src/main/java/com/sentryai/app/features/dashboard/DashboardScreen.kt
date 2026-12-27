@@ -15,7 +15,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sentryai.app.core.ui.ScreenColumn
 import com.sentryai.app.core.ui.SectionCard
-import com.sentryai.app.domain.scene.LiveScene
+import com.sentryai.app.domain.history.StoredEvent
 import com.sentryai.app.domain.system.SystemStatus
 import com.sentryai.app.navigation.Destination
 
@@ -25,12 +25,18 @@ fun DashboardRoute(
     viewModel: DashboardViewModel = hiltViewModel(),
 ) {
     val status by viewModel.status.collectAsStateWithLifecycle()
-    val scene by viewModel.scene.collectAsStateWithLifecycle()
-    DashboardScreen(status, scene, onOpen)
+    val total by viewModel.total.collectAsStateWithLifecycle()
+    val recent by viewModel.recent.collectAsStateWithLifecycle()
+    DashboardScreen(status, total, recent, onOpen)
 }
 
 @Composable
-private fun DashboardScreen(status: SystemStatus, scene: LiveScene, onOpen: (Destination) -> Unit) {
+private fun DashboardScreen(
+    status: SystemStatus,
+    total: Int,
+    recent: List<StoredEvent>,
+    onOpen: (Destination) -> Unit,
+) {
     ScreenColumn {
         Text("SENTRY AI", style = MaterialTheme.typography.headlineMedium)
         Text("On-device vision assistant", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -50,15 +56,11 @@ private fun DashboardScreen(status: SystemStatus, scene: LiveScene, onOpen: (Des
         }
 
         SectionCard("Total detections") {
-            Text("${scene.totalObjects} objects tracked since the app opened")
+            Text("$total tracked objects saved")
         }
         SectionCard("Recent events") {
-            if (scene.events.isEmpty()) Text("None yet.")
-            scene.events.take(3).forEach { Text(it.message) }
-            Text(
-                "Events are not saved after the app closes until Phase 6.",
-                style = MaterialTheme.typography.bodySmall,
-            )
+            if (recent.isEmpty()) Text("None yet.")
+            recent.forEach { Text(it.message) }
         }
 
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {

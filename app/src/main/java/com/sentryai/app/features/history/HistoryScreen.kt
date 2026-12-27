@@ -1,0 +1,123 @@
+package com.sentryai.app.features.history
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import com.sentryai.app.domain.history.EventCategory
+import com.sentryai.app.domain.history.HistoryRepository
+import com.sentryai.app.domain.history.StoredEvent
+import com.sentryai.app.domain.history.search
+import dagger.hilt.android.lifecycle.HiltViewModel
+import java.text.DateFormat
+import java.util.Date
+import javax.inject.Inject
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+@HiltViewModel
+class HistoryViewModel @Inject constructor(private val repository: HistoryRepository) : ViewModel() {
+    val events: StateFlow<List<StoredEvent>> = repository.events
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    suspend fun labels(sceneId: Long) = repository.sceneLabels(sceneId)
+
+    fun delete(id: Long) = viewModelScope.launch { repository.deleteEvent(id) }
+}
+
+@Composable
+fun HistoryRoute(viewModel: HistoryViewModel = hiltViewModel()) {
+    val events by viewModel.events.collectAsStateWithLifecycle()
+    var query by rememberSaveable { mutableStateOf("") }
+    var category by rememberSaveable { mutableStateOf(EventCategory.ALL) }
+    var selected by remember { mutableStateOf<StoredEvent?>(null) }
+    val shown = remember(events, query, category) { events.search(query, category) }
+    val format = remember { DateFormat.getDateTimeInstance() }
+
+    Column(
+        modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text("Event History", style = MaterialTheme.typography.headlineSmall)
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            label = { Text("Search events") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            EventCategory.entries.forEach {
+                FilterChip(selected = category == it, onClick = { category = it }, label = { Text(it.title) })
+            }
+        }
+        if (shown.isEmpty()) Text("No events to show.")
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(shown, key = { it.id }) { event ->
+                Card(Modifier.fillMaxWidth().clickable { selected = event }) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text(event.message)
+                        Text(format.format(Date(event.timeMs)), style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        }
+    }
+
+    selected?.let { event ->
+        var labels by remember(event.id) { mutableStateOf<List<String>?>(null) }
+        LaunchedEffect(event.id) { labels = viewModel.labels(event.sceneId) }
+        AlertDialog(
+            onDismissRequest = { selected = null },
+            title = { Text(event.message) },
+            text = {
+                Column {
+                    Text(format.format(Date(event.timeMs)))
+                    Text("Type: " + event.type.name.lowercase().replace('_', ' '))
+                    Text("Session ${event.sessionId}")
+                    Text("Alert sent: " + if (event.notified) "yes" else "no")
+                    labels?.let { Text("Objects then: " + it.joinToString(", ").ifEmpty { "none" }) }
+                }
+            },
+            confirmButton = { TextButton(onClick = { selected = null }) { Text("Close") } },
+            dismissButton = {
+                TextButton(onClick = {
+                    viewModel.delete(event.id)
+                    selected = null
+                }) { Text("Delete") }
+            },
+        )
+    }
+}

@@ -8,6 +8,7 @@ data class SceneEvent(
     val type: EventType,
     val message: String,
     val timeMs: Long,
+    val label: String? = null,
 )
 
 /** Preset detection zones, as parts of the image. */

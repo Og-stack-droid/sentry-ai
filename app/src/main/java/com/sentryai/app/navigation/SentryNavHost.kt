@@ -2,6 +2,7 @@ package com.sentryai.app.navigation
 
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -19,9 +20,10 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.sentryai.app.R
+import com.sentryai.app.features.assistant.AssistantRoute
 import com.sentryai.app.features.dashboard.DashboardRoute
+import com.sentryai.app.features.history.HistoryRoute
 import com.sentryai.app.features.intelligence.IntelligenceRoute
-import com.sentryai.app.features.pending.PendingScreen
 import com.sentryai.app.features.scanner.ScannerRoute
 import com.sentryai.app.features.settings.SettingsRoute
 
@@ -74,7 +76,7 @@ fun SentryNavHost() {
         NavHost(
             navController = navController,
             startDestination = Destination.Dashboard.route,
-            modifier = Modifier.padding(padding),
+            modifier = Modifier.padding(padding).consumeWindowInsets(padding),
             enterTransition = { fadeIn() },
             exitTransition = { fadeOut() },
         ) {
@@ -84,12 +86,8 @@ fun SentryNavHost() {
             composable(Destination.Scanner.route) { ScannerRoute() }
             composable(Destination.Settings.route) { SettingsRoute() }
             composable(Destination.Intelligence.route) { IntelligenceRoute() }
-            listOf(Destination.Assistant, Destination.History)
-                .forEach { destination ->
-                    composable(destination.route) {
-                        PendingScreen(destination, onBack = { navController.popBackStack() })
-                    }
-                }
+            composable(Destination.Assistant.route) { AssistantRoute() }
+            composable(Destination.History.route) { HistoryRoute() }
         }
     }
 }
