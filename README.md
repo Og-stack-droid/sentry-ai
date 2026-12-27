@@ -2,24 +2,36 @@
 
 On-device vision and scene-analysis assistant for Android (min SDK 26).
 
-**Status: Phases 4 and 5 are written and await a build and device test.** See `docs/CHECKLIST.md`.
+**Status: version 0.9.0. Phases 8 and 9 await a build and device test.** See `docs/CHECKLIST.md`.
 
 ## Build the APK
 
-**GitHub Actions (no computer needed).** Push this folder to a GitHub repository. The
-"Android build" workflow runs the unit tests and builds a debug APK. Download it from
-the run's Artifacts section, unzip it, and install the APK on your phone.
+**GitHub Actions.** Push to GitHub. The "Android build" workflow runs the unit tests and
+builds a release APK (artifact `sentry-ai-release-apk`).
 
-**Android Studio.** Use a version that supports Android Gradle plugin 9.4, open this
-folder, let it sync, then run the `app` configuration.
+**Command line.** With JDK 17 or newer and the Android SDK:
 
-**Command line.** With JDK 17 or newer and the Android SDK configured:
+    bash ./gradlew testDebugUnitTest assembleRelease
 
-    bash ./gradlew testDebugUnitTest assembleDebug
+The build downloads two models and verifies their checksums: EfficientDet-Lite0 int8
+(detection) and MobileNet V3 Small (matching taught objects).
 
-The APK is written to `app/build/outputs/apk/debug/`.
+### Signing (optional)
 
-The build downloads the EfficientDet-Lite0 int8 model and verifies its checksum.
+Without a key the APK is signed with a temporary debug key, so each new GitHub build needs
+the old app uninstalled first. To keep one key, create it once and store it safely:
+
+    keytool -genkeypair -keystore release.jks -alias sentry -keyalg RSA -keysize 2048 -validity 10000
+    base64 -w0 release.jks
+
+Add repository secrets `SENTRY_KEYSTORE_BASE64` (the second command's output) and
+`SENTRY_KEYSTORE_PASSWORD`. Never commit the key.
+
+## Teach your own objects
+
+On the Scanner, tap **Teach an object**, pick its box and type its name. Save 3 to 5 angles.
+This does not retrain the detector: the app compares each box with the saved views. It only
+works for things the detector draws a box around. Accuracy has not been measured.
 
 ## Privacy
 

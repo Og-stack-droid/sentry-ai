@@ -16,6 +16,7 @@ data class AssistantContext(
     val events: List<StoredEvent>,
     /** The object type last asked about, for follow-ups such as "where is it?". */
     val lastLabel: String? = null,
+    val taughtNames: List<String> = emptyList(),
 )
 
 data class Answer(val text: String, val label: String? = null)
@@ -25,7 +26,7 @@ class QuestionAnswerer {
 
     fun answer(question: String, context: AssistantContext): Answer {
         val q = question.lowercase().replace(Regex("[^a-z ]"), " ").replace(Regex(" +"), " ").trim()
-        val label = findLabel(q)
+        val label = findLabel(q, context.taughtNames)
         val follow = label ?: context.lastLabel.takeIf { q.has("it", "them", "they") }
 
         return when {
@@ -55,9 +56,9 @@ class QuestionAnswerer {
         else -> null
     }
 
-    private fun findLabel(q: String): String? {
+    private fun findLabel(q: String, taught: List<String>): String? {
         val padded = " $q "
-        val names = LABELS.flatMap { listOf(it to it, SceneAnalyzer.plural(it, 2) to it) } + SYNONYMS
+        val names = (taught + LABELS).flatMap { listOf(it to it, SceneAnalyzer.plural(it, 2) to it) } + SYNONYMS
         // Longest first, so "hot dog" wins over "dog".
         return names.sortedByDescending { it.first.length }
             .firstOrNull { " ${it.first} " in padded }?.second

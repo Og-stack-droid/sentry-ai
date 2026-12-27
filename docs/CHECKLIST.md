@@ -25,3 +25,12 @@
   - [x] Written, rules unit tested
   - [ ] Build passes and checked on device
 - [ ] Phase 8: optimisation, tests, documentation, release APK
+
+- [ ] Phase 8: optimize, test, document, release APK
+  - [x] Result caching, README, release workflow written
+  - [ ] Build passes and checked on device
+  - [ ] Room DAO and migration tests
+  - [ ] Performance measured on the Galaxy A25
+- [ ] Phase 9: teach your own objects
+  - [x] Written, matching logic unit tested
+  - [ ] Build passes and accuracy checked on device

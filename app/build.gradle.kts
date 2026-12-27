@@ -19,16 +19,30 @@ android {
         applicationId = "com.sentryai.app"
         minSdk = 26
         targetSdk = 37
-        versionCode = 4
-        versionName = "0.7.0"
+        versionCode = 5
+        versionName = "0.9.0"
         // Phones only; leaves out emulator libraries to keep the APK smaller.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 
+    // A private key from the environment if there is one, otherwise the debug key.
+    val keystorePath = System.getenv("SENTRY_KEYSTORE")
+    signingConfigs {
+        if (keystorePath != null) {
+            create("release") {
+                storeFile = file(keystorePath)
+                storePassword = System.getenv("SENTRY_KEYSTORE_PASSWORD")
+                keyAlias = "sentry"
+                keyPassword = System.getenv("SENTRY_KEYSTORE_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // Shrinking and signing are configured in Phase 8.
+            // Shrinking stays off until a shrunk build has been tested on a device.
             isMinifyEnabled = false
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
 
@@ -71,22 +85,36 @@ dependencies {
     testImplementation(libs.junit)
 }
 
-// The model is fetched once at build time and checked, so the app itself stays offline.
-// Source and checksum are the ones MediaPipe's official Android sample uses.
+// Models are fetched once at build time and checked, so the app itself stays offline.
+// Sources and checksums are the ones MediaPipe's official Android samples use.
 val downloadModel = tasks.register("downloadModel") {
-    val target = layout.projectDirectory.file("src/main/assets/efficientdet_lite0.tflite").asFile
-    val url = "https://huggingface.co/litert-community/MediaPipe-ObjectDetector-EfficientDet-Lite0/" +
-        "resolve/2c3b3e2fc45b9fddf8ef8ad03a63ca874458add6/efficientdet_lite0_int8.tflite"
-    val sha256 = "0720bf247bd76e6594ea28fa9c6f7c5242be774818997dbbeffc4da460c723bb"
-    outputs.file(target)
+    val assets = layout.projectDirectory.dir("src/main/assets").asFile
+    val base = "https://huggingface.co/litert-community/"
+    val models = listOf(
+        Triple(
+            "efficientdet_lite0.tflite",
+            base + "MediaPipe-ObjectDetector-EfficientDet-Lite0/resolve/" +
+                "2c3b3e2fc45b9fddf8ef8ad03a63ca874458add6/efficientdet_lite0_int8.tflite",
+            "0720bf247bd76e6594ea28fa9c6f7c5242be774818997dbbeffc4da460c723bb",
+        ),
+        Triple(
+            "mobilenet_v3_small.tflite",
+            base + "MediaPipe-ImageEmbedder-MobileNet-V3-Small/resolve/main/mobilenet_v3_small.tflite",
+            "bbbb4c51a55a53905af1daec995ca1aae355046f8839bb8c9f5ce9271394bc40",
+        ),
+    )
+    outputs.files(models.map { File(assets, it.first) })
     doLast {
         fun hash(bytes: ByteArray) = MessageDigest.getInstance("SHA-256")
             .digest(bytes).joinToString("") { "%02x".format(it) }
-        if (target.exists() && hash(target.readBytes()) == sha256) return@doLast
-        val bytes = URI(url).toURL().openStream().use { it.readBytes() }
-        check(hash(bytes) == sha256) { "Model checksum does not match" }
-        target.parentFile.mkdirs()
-        target.writeBytes(bytes)
+        assets.mkdirs()
+        models.forEach { (name, url, sha256) ->
+            val target = File(assets, name)
+            if (target.exists() && hash(target.readBytes()) == sha256) return@forEach
+            val bytes = URI(url).toURL().openStream().use { it.readBytes() }
+            check(hash(bytes) == sha256) { "Checksum does not match for $name" }
+            target.writeBytes(bytes)
+        }
     }
 }
 tasks.matching { it.name == "preBuild" }.configureEach { dependsOn(downloadModel) }

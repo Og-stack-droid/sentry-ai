@@ -39,6 +39,10 @@ import kotlin.math.roundToInt
 @Composable
 fun SettingsRoute(viewModel: SettingsViewModel = hiltViewModel()) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val taught by viewModel.taught.collectAsStateWithLifecycle()
+    var strictness by remember(settings.matchThreshold) {
+        mutableFloatStateOf(settings.matchThreshold)
+    }
     val context = LocalContext.current
     var confirmReset by remember { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
@@ -76,6 +80,23 @@ fun SettingsRoute(viewModel: SettingsViewModel = hiltViewModel()) {
                 onValueChange = { confidence = it },
                 onValueChangeFinished = { viewModel.setConfidence(confidence) },
                 valueRange = AppSettings.MIN_CONFIDENCE..AppSettings.MAX_CONFIDENCE,
+            )
+        }
+
+        SectionCard("My objects") {
+            if (taught.isEmpty()) Text("None yet. Use Teach on the Scanner screen.")
+            taught.forEach { (name, views) ->
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("$name ($views saved views)", Modifier.weight(1f))
+                    TextButton(onClick = { viewModel.forget(name) }) { Text("Forget") }
+                }
+            }
+            Text("Match strictness: ${(strictness * 100).roundToInt()}%. Raise it if wrong things get your names.")
+            Slider(
+                value = strictness,
+                onValueChange = { strictness = it },
+                onValueChangeFinished = { viewModel.setMatchThreshold(strictness) },
+                valueRange = 0.5f..0.9f,
             )
         }
 
@@ -144,7 +165,7 @@ fun SettingsRoute(viewModel: SettingsViewModel = hiltViewModel()) {
         }
 
         SectionCard("Storage") {
-            Text("Stored on this phone: settings, event history and assistant chat.")
+            Text("Stored on this phone: settings, history, chat and taught objects.")
             OutlinedButton(onClick = { confirmClear = true }) { Text("Clear history and chat") }
             OutlinedButton(onClick = { confirmReset = true }) { Text("Reset settings") }
         }

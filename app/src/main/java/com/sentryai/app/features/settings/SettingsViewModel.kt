@@ -9,8 +9,10 @@ import com.sentryai.app.domain.scene.LiveSceneStore
 import com.sentryai.app.domain.settings.AppSettings
 import com.sentryai.app.domain.settings.Sensitivity
 import com.sentryai.app.domain.settings.SettingsRepository
+import com.sentryai.app.domain.teach.TaughtRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -22,6 +24,7 @@ class SettingsViewModel @Inject constructor(
     private val conversation: ConversationRepository,
     private val recorder: SessionRecorder,
     private val store: LiveSceneStore,
+    private val taughtRepository: TaughtRepository,
 ) : ViewModel() {
     val settings: StateFlow<AppSettings> = repository.settings
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppSettings())
@@ -33,6 +36,16 @@ class SettingsViewModel @Inject constructor(
     fun setShowStats(value: Boolean) = viewModelScope.launch { repository.setShowPerformanceStats(value) }
 
     fun setZone(value: ZonePreset) = viewModelScope.launch { repository.setZone(value) }
+
+    /** Name to number of saved views. */
+    val taught: StateFlow<Map<String, Int>> = taughtRepository.samples
+        .map { list -> list.groupingBy { it.name }.eachCount() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    fun forget(name: String) = viewModelScope.launch { taughtRepository.forget(name) }
+
+    fun setMatchThreshold(value: Float) =
+        viewModelScope.launch { repository.setMatchThreshold(value) }
 
     fun setAlerts(value: Boolean) = viewModelScope.launch { repository.setAlertsEnabled(value) }
 

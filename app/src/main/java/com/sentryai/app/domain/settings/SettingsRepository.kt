@@ -12,5 +12,6 @@ interface SettingsRepository {
     suspend fun setAlertsEnabled(value: Boolean)
     suspend fun setAlertLabel(label: String, enabled: Boolean)
     suspend fun setZoneAlerts(value: Boolean)
+    suspend fun setMatchThreshold(value: Float)
     suspend fun reset()
 }

@@ -32,6 +32,7 @@ class DataStoreSettingsRepository @Inject constructor(
         val ALERTS = booleanPreferencesKey("alerts_enabled")
         val ALERT_LABELS = stringSetPreferencesKey("alert_labels")
         val ZONE_ALERTS = booleanPreferencesKey("zone_alerts")
+        val MATCH = floatPreferencesKey("match_threshold")
     }
 
     override val settings: Flow<AppSettings> = store.data
@@ -50,6 +51,7 @@ class DataStoreSettingsRepository @Inject constructor(
                 alertsEnabled = prefs[Keys.ALERTS] ?: false,
                 alertLabels = prefs[Keys.ALERT_LABELS] ?: setOf("person"),
                 zoneAlerts = prefs[Keys.ZONE_ALERTS] ?: true,
+                matchThreshold = (prefs[Keys.MATCH] ?: 0.70f).coerceIn(0.5f, 0.9f),
             )
         }
 
@@ -82,6 +84,10 @@ class DataStoreSettingsRepository @Inject constructor(
 
     override suspend fun setZoneAlerts(value: Boolean) {
         store.edit { it[Keys.ZONE_ALERTS] = value }
+    }
+
+    override suspend fun setMatchThreshold(value: Float) {
+        store.edit { it[Keys.MATCH] = value.coerceIn(0.5f, 0.9f) }
     }
 
     override suspend fun reset() {

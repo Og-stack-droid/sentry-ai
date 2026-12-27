@@ -11,6 +11,8 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
 /** The settings a session ran with. */
@@ -114,6 +116,35 @@ data class ConversationEntity(
     val timeMs: Long,
 )
 
+@Entity(tableName = "taught_objects")
+class TaughtEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val vector: ByteArray,
+)
+
+@Dao
+interface TaughtDao {
+    @Insert
+    suspend fun insert(sample: TaughtEntity)
+
+    @Query("SELECT * FROM taught_objects ORDER BY name, id")
+    fun all(): Flow<List<TaughtEntity>>
+
+    @Query("DELETE FROM taught_objects WHERE name = :name")
+    suspend fun delete(name: String)
+}
+
+val MIGRATION_1_2 = object : Migration(1, 2) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `taught_objects` " +
+                "(`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`name` TEXT NOT NULL, `vector` BLOB NOT NULL)",
+        )
+    }
+}
+
 data class EventWithSession(@Embedded val event: EventEntity, val sessionId: Long)
 
 @Dao
@@ -187,11 +218,13 @@ interface ConversationDao {
     entities = [
         DetectionEntity::class, SceneEntity::class, EventEntity::class,
         SessionEntity::class, UserSettingsEntity::class, ConversationEntity::class,
+        TaughtEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = false,
 )
 abstract class SentryDatabase : RoomDatabase() {
     abstract fun historyDao(): HistoryDao
     abstract fun conversationDao(): ConversationDao
+    abstract fun taughtDao(): TaughtDao
 }

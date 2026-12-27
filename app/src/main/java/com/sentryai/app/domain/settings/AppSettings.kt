@@ -14,6 +14,8 @@ data class AppSettings(
     val alertsEnabled: Boolean = false,
     val alertLabels: Set<String> = setOf("person"),
     val zoneAlerts: Boolean = true,
+    /** How alike an object must look to a taught one to take its name. */
+    val matchThreshold: Float = 0.70f,
 ) {
     companion object {
         const val MIN_CONFIDENCE = 0.25f

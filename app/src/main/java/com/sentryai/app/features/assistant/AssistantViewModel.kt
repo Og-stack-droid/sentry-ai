@@ -9,6 +9,7 @@ import com.sentryai.app.domain.history.ChatMessage
 import com.sentryai.app.domain.history.ConversationRepository
 import com.sentryai.app.domain.history.HistoryRepository
 import com.sentryai.app.domain.scene.LiveSceneStore
+import com.sentryai.app.domain.teach.TaughtRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.text.DateFormat
 import java.util.Date
@@ -25,6 +26,7 @@ class AssistantViewModel @Inject constructor(
     private val history: HistoryRepository,
     private val store: LiveSceneStore,
     private val speaker: Speaker,
+    private val taught: TaughtRepository,
 ) : ViewModel() {
     private val answerer = QuestionAnswerer()
     private var lastLabel: String? = null
@@ -48,6 +50,7 @@ class AssistantViewModel @Inject constructor(
                     scenes = history.latestScenes(2),
                     events = history.events.first(),
                     lastLabel = lastLabel,
+                    taughtNames = taught.samples.first().map { it.name }.distinct(),
                 ),
             )
             lastLabel = answer.label

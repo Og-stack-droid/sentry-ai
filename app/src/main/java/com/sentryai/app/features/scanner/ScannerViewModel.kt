@@ -9,6 +9,7 @@ import androidx.lifecycle.viewModelScope
 import com.sentryai.app.data.camera.CameraXController
 import com.sentryai.app.data.camera.FrameInfo
 import com.sentryai.app.data.detection.MediaPipeDetector
+import com.sentryai.app.data.detection.MediaPipeEmbedder
 import com.sentryai.app.domain.camera.FrameRateMeter
 import com.sentryai.app.domain.events.ZonePreset
 import com.sentryai.app.domain.history.SessionRecorder
@@ -16,6 +17,11 @@ import com.sentryai.app.domain.scene.LiveSceneStore
 import com.sentryai.app.domain.scene.ScenePipeline
 import com.sentryai.app.domain.settings.AppSettings
 import com.sentryai.app.domain.settings.SettingsRepository
+import com.sentryai.app.domain.teach.Relabeler
+import com.sentryai.app.domain.teach.TaughtRepository
+import com.sentryai.app.domain.teach.TaughtSample
+import com.sentryai.app.domain.teach.cleanName
+import com.sentryai.app.domain.detection.Detection
 import com.sentryai.app.domain.tracking.TrackedObject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -38,6 +44,7 @@ data class ScannerState(
     val zone: ZonePreset = ZonePreset.OFF,
     val showStats: Boolean = false,
     val error: String? = null,
+    val teachMessage: String? = null,
     /** Bumped by Retry so the screen binds the camera again. */
     val attempt: Int = 0,
 )
@@ -48,6 +55,8 @@ class ScannerViewModel @Inject constructor(
     private val detector: MediaPipeDetector,
     private val store: LiveSceneStore,
     private val recorder: SessionRecorder,
+    private val embedder: MediaPipeEmbedder,
+    private val taughtRepository: TaughtRepository,
     repository: SettingsRepository,
 ) : ViewModel() {
     private val meter = FrameRateMeter()
@@ -58,10 +67,19 @@ class ScannerViewModel @Inject constructor(
     @Volatile
     private var settings = AppSettings()
 
+    @Volatile
+    private var samples = emptyList<TaughtSample>()
+
+    @Volatile
+    private var pendingTeach: Pair<TrackedObject, String>? = null
+
+    private val relabeler = Relabeler()
+
     // Only touched on the analysis thread.
     private var lastProcessedNanos = 0L
 
     init {
+        viewModelScope.launch { taughtRepository.samples.collect { samples = it } }
         viewModelScope.launch {
             repository.settings.collect { value ->
                 settings = value
@@ -90,6 +108,33 @@ class ScannerViewModel @Inject constructor(
         camera.unbind()
     }
 
+    /** Saves a view of [target] under [name] from the next camera frame. */
+    fun teach(target: TrackedObject, name: String) {
+        val clean = cleanName(name)
+        if (clean.isEmpty() || clean == "person") return
+        pendingTeach = target to clean
+    }
+
+    private fun savePendingView(bitmap: Bitmap, detections: List<Detection>) {
+        val (target, name) = pendingTeach ?: return
+        pendingTeach = null
+        val now = detections
+            .filter { it.label != "person" }
+            .maxByOrNull { it.box.iou(target.box) }
+            ?.takeIf { it.box.iou(target.box) >= 0.3f }
+        val vector = now?.let { embedder.embed(bitmap, it.box) }
+        if (vector == null) {
+            _state.update { it.copy(teachMessage = "Not saved: the object moved or is too small. Try again.") }
+            return
+        }
+        viewModelScope.launch {
+            taughtRepository.add(name, vector)
+            _state.update {
+                it.copy(teachMessage = "Saved a view of $name. Teach 3 to 5 angles for better matching.")
+            }
+        }
+    }
+
     fun togglePause() {
         val pause = !_state.value.paused
         _state.update { it.copy(paused = pause) }
@@ -108,6 +153,7 @@ class ScannerViewModel @Inject constructor(
     }
 
     private fun stopAnalysis() {
+        pendingTeach = null
         camera.setFrameListener(::wantsFrame, null)
         // Queued behind any frame in progress, so nothing stale survives the reset.
         camera.runOnAnalysisThread {
@@ -127,7 +173,11 @@ class ScannerViewModel @Inject constructor(
         lastProcessedNanos = frame.timestampNanos
         try {
             val started = SystemClock.elapsedRealtime()
-            val detections = detector.detect(bitmap)
+            val raw = detector.detect(bitmap)
+            savePendingView(bitmap, raw)
+            val detections = relabeler.apply(
+                raw, samples, settings.matchThreshold, started,
+            ) { embedder.embed(bitmap, it.box) }
             val finished = SystemClock.elapsedRealtime()
             if (_state.value.paused) return
 
@@ -161,7 +211,10 @@ class ScannerViewModel @Inject constructor(
 
     override fun onCleared() {
         camera.setFrameListener(::wantsFrame, null)
-        camera.runOnAnalysisThread { detector.close() }
+        camera.runOnAnalysisThread {
+            detector.close()
+            embedder.close()
+        }
         camera.shutdown()
     }
 

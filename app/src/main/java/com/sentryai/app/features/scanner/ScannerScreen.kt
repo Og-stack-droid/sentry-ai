@@ -13,7 +13,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -34,6 +40,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sentryai.app.core.ui.openAppSettings
+import com.sentryai.app.domain.tracking.TrackedObject
 import java.util.Locale
 
 private fun hasCameraPermission(context: Context) =
@@ -101,6 +108,9 @@ private fun CameraContent(viewModel: ScannerViewModel) {
         }
     }
 
+    // Boxes are frozen when the dialog opens, so the choices do not jump around.
+    var teachChoices by remember { mutableStateOf<List<TrackedObject>?>(null) }
+
     LaunchedEffect(owner, state.preferFront, state.attempt) {
         viewModel.startCamera(owner, previewView.surfaceProvider)
     }
@@ -144,6 +154,12 @@ private fun CameraContent(viewModel: ScannerViewModel) {
                 Text(it, color = MaterialTheme.colorScheme.error)
                 Button(onClick = viewModel::retry) { Text("Retry") }
             }
+            state.teachMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+            OutlinedButton(
+                onClick = { teachChoices = state.objects.filter { it.label != "person" } },
+                enabled = !state.paused && state.objects.any { it.label != "person" },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Teach an object") }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Button(onClick = viewModel::togglePause, modifier = Modifier.weight(1f)) {
                     Text(if (state.paused) "Resume" else "Pause")
@@ -156,4 +172,51 @@ private fun CameraContent(viewModel: ScannerViewModel) {
             }
         }
     }
+
+    teachChoices?.let { choices ->
+        TeachDialog(
+            choices = choices,
+            onDismiss = { teachChoices = null },
+            onSave = { target, name ->
+                viewModel.teach(target, name)
+                teachChoices = null
+            },
+        )
+    }
+}
+
+@Composable
+private fun TeachDialog(
+    choices: List<TrackedObject>,
+    onDismiss: () -> Unit,
+    onSave: (TrackedObject, String) -> Unit,
+) {
+    var chosen by remember { mutableStateOf(choices.first()) }
+    var name by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Teach an object") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text("Keep it still. Which box is it?")
+                choices.forEach {
+                    FilterChip(
+                        selected = chosen.id == it.id,
+                        onClick = { chosen = it },
+                        label = { Text("${it.label} #${it.id}") },
+                    )
+                }
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Its real name") },
+                    singleLine = true,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(chosen, name) }, enabled = name.isNotBlank()) { Text("Save") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }

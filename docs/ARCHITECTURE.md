@@ -47,3 +47,11 @@ A single `app` module with package-level layers. Dependencies point inward:
 - `user_settings` records the settings a session ran with; current settings stay in DataStore.
 - `SessionRecorder` processes writes and alerts in order, off the camera thread.
 - The assistant is rule based. Speech uses the phone's own engines.
+
+## Teaching and release (Phases 8 and 9)
+
+- A second model (MobileNet V3 Small) turns a boxed region into a vector. `Relabeler`
+  renames a detection when its cosine similarity to a saved view passes the threshold.
+  Results are cached for one second per still box. People are never renamed.
+- Schema version 2 adds `taught_objects`; `MIGRATION_1_2` keeps existing data.
+- The release build is not minified. Database and migration tests are still missing.
