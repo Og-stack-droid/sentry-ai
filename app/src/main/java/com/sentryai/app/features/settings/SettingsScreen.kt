@@ -84,6 +84,12 @@ fun SettingsRoute(viewModel: SettingsViewModel = hiltViewModel()) {
             )
         }
 
+        SectionCard("Detection model") {
+            OptionRow("Accurate mode: finds more, runs slower", settings.accurateModel) {
+                viewModel.setOption(Option.ACCURATE_MODEL, it)
+            }
+        }
+
         SectionCard("My objects") {
             if (taught.isEmpty()) Text("None yet. Use Teach on the Scanner screen.")
             taught.forEach { (name, views) ->
@@ -173,6 +179,8 @@ fun SettingsRoute(viewModel: SettingsViewModel = hiltViewModel()) {
 
         SectionCard("Privacy") {
             Text("Camera frames are processed on this device and are not saved or uploaded.")
+            Text("The weather card sends your approximate location to Open-Meteo when you tap it.")
+            Text("The detection library may send usage and performance statistics to Google.")
             Text("Speech input uses your phone's speech app, which follows its own privacy rules.")
             OutlinedButton(onClick = { openAppSettings(context) }) { Text("Manage camera permission") }
         }

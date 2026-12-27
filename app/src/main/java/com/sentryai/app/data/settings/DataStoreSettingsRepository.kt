@@ -57,6 +57,7 @@ class DataStoreSettingsRepository @Inject constructor(
                 spokenAlerts = prefs[Keys.option(Option.SPOKEN_ALERTS)] ?: false,
                 nightOnly = prefs[Keys.option(Option.NIGHT_ONLY)] ?: false,
                 batterySaver = prefs[Keys.option(Option.BATTERY_SAVER)] ?: false,
+                accurateModel = prefs[Keys.option(Option.ACCURATE_MODEL)] ?: false,
                 matchThreshold = (prefs[Keys.MATCH] ?: 0.70f).coerceIn(0.5f, 0.9f),
             )
         }

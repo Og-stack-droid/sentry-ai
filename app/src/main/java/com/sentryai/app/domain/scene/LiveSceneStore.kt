@@ -14,6 +14,8 @@ data class LiveScene(
     val description: SceneDescription? = null,
     val updatedAtMs: Long = 0,
     val objects: List<TrackedObject> = emptyList(),
+    /** Everything seen in the last minute, by type. */
+    val around: Map<String, Int> = emptyMap(),
     /** Newest first. */
     val events: List<SceneEvent> = emptyList(),
     val totalObjects: Int = 0,
@@ -21,6 +23,7 @@ data class LiveScene(
 
 @Singleton
 class LiveSceneStore @Inject constructor() {
+    private val sightings = RecentSightings()
     private val _scene = MutableStateFlow(LiveScene())
     val scene: StateFlow<LiveScene> = _scene.asStateFlow()
 
@@ -29,12 +32,14 @@ class LiveSceneStore @Inject constructor() {
             description = update.description,
             updatedAtMs = timeMs,
             objects = update.objects,
+            around = sightings.add(update.objects.map { it.label }, timeMs),
             events = (update.events.asReversed() + it.events).take(MAX_EVENTS),
             totalObjects = it.totalObjects + update.newObjects,
         )
     }
 
     fun clear() {
+        sightings.clear()
         _scene.value = LiveScene()
     }
 

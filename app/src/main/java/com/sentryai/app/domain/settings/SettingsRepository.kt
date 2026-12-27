@@ -17,4 +17,4 @@ interface SettingsRepository {
     suspend fun reset()
 }
 
-enum class Option { ITEM_ALERTS, SPOKEN_ALERTS, NIGHT_ONLY, BATTERY_SAVER }
+enum class Option { ITEM_ALERTS, SPOKEN_ALERTS, NIGHT_ONLY, BATTERY_SAVER, ACCURATE_MODEL }

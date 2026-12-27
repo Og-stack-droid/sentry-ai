@@ -18,6 +18,8 @@ data class AppSettings(
     val spokenAlerts: Boolean = false,
     val nightOnly: Boolean = false,
     val batterySaver: Boolean = false,
+    /** The larger detection model: finds more, runs slower. */
+    val accurateModel: Boolean = false,
     /** How alike an object must look to a taught one to take its name. */
     val matchThreshold: Float = 0.70f,
 ) {

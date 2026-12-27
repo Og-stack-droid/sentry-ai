@@ -17,6 +17,7 @@ import com.sentryai.app.core.ui.ScreenColumn
 import com.sentryai.app.core.ui.SectionCard
 import com.sentryai.app.domain.history.StoredEvent
 import com.sentryai.app.domain.system.SystemStatus
+import com.sentryai.app.features.weather.WeatherCard
 import com.sentryai.app.navigation.Destination
 
 @Composable
@@ -40,6 +41,8 @@ private fun DashboardScreen(
     ScreenColumn {
         Text("SENTRY AI", style = MaterialTheme.typography.headlineMedium)
         Text("On-device vision assistant", color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+        WeatherCard()
 
         SectionCard("System status") {
             Text("Camera: " + if (status.cameraAvailable) "available" else "not found")

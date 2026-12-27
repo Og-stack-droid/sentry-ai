@@ -1,12 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:tools="http://schemas.android.com/tools">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- MediaPipe would send usage metrics to Google. Without this permission
-         Android blocks all network access by the app. -->
-    <uses-permission
-        android:name="android.permission.INTERNET"
-        tools:node="remove" />
+    <!-- For the weather card. This also lets MediaPipe send its usage metrics to Google. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Requested only when the user taps "Show my weather". -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
 
     <!-- Requested only when the user opens Live Scanner. -->
     <uses-permission android:name="android.permission.CAMERA" />

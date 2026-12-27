@@ -198,21 +198,11 @@ class ScannerViewModel @Inject constructor(
         lastProcessedNanos = frame.timestampNanos
         try {
             val started = SystemClock.elapsedRealtime()
-            val raw = detector.detect(bitmap)
-            savePendingView(bitmap, raw)
-            val detections = relabeler.apply(
-                raw, samples, settings.matchThreshold, started,
-            ) { embedder.embed(bitmap, it.box) }
+            val detections = recognise(bitmap, started)
             val finished = SystemClock.elapsedRealtime()
             if (_state.value.paused) return
 
-            val now = System.currentTimeMillis()
-            val update = pipeline.process(detections, settings, finished, now)
-            still = motion.isStill(update.objects.map { it.box }, finished)
-            val objects = update.objects.map { it.copy(color = colorOf(bitmap, it.box)) }
-            val coloured = update.copy(objects = objects)
-            store.publish(coloured, now)
-            recorder.record(coloured, settings, now)
+            val objects = track(bitmap, detections, finished)
             val fps = meter.onFrame(frame.timestampNanos)
             _state.update {
                 it.copy(
@@ -230,6 +220,28 @@ class ScannerViewModel @Inject constructor(
         } catch (e: OutOfMemoryError) {
             fail("The device ran out of memory. Close other apps and retry.")
         }
+    }
+
+    /** Runs the detector, saves a view if one was asked for, and applies taught names. */
+    private fun recognise(bitmap: Bitmap, nowMs: Long): List<Detection> {
+        val found = detector.detect(bitmap, settings.accurateModel)
+        savePendingView(bitmap, found)
+        return relabeler.apply(found, samples, settings.matchThreshold, nowMs) {
+            embedder.embed(bitmap, it.box)
+        }
+    }
+
+    /** Follows objects between frames, then shares and records what changed. */
+    private fun track(bitmap: Bitmap, detections: List<Detection>, elapsedMs: Long): List<TrackedObject> {
+        val now = System.currentTimeMillis()
+        val update = pipeline.process(detections, settings, elapsedMs, now)
+        still = motion.isStill(update.objects.map { it.box }, elapsedMs)
+        val coloured = update.copy(
+            objects = update.objects.map { it.copy(color = colorOf(bitmap, it.box)) },
+        )
+        store.publish(coloured, now)
+        recorder.record(coloured, settings, now)
+        return coloured.objects
     }
 
     /** Samples a grid from the middle of the box, where the object most likely is. */

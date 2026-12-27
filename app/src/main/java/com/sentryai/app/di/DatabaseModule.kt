@@ -2,15 +2,11 @@ package com.sentryai.app.di
 
 import android.content.Context
 import androidx.room.Room
-import com.sentryai.app.data.alerts.AndroidAlertNotifier
 import com.sentryai.app.data.db.MIGRATION_1_2
 import com.sentryai.app.data.db.SentryDatabase
 import com.sentryai.app.data.history.RoomConversationRepository
 import com.sentryai.app.data.history.RoomHistoryRepository
 import com.sentryai.app.data.history.RoomTaughtRepository
-import com.sentryai.app.data.speech.Speaker
-import com.sentryai.app.domain.alerts.AlertNotifier
-import com.sentryai.app.domain.alerts.Announcer
 import com.sentryai.app.domain.history.ConversationRepository
 import com.sentryai.app.domain.history.HistoryRepository
 import com.sentryai.app.domain.teach.TaughtRepository
@@ -32,13 +28,7 @@ abstract class DatabaseModule {
     abstract fun bindConversation(impl: RoomConversationRepository): ConversationRepository
 
     @Binds
-    abstract fun bindNotifier(impl: AndroidAlertNotifier): AlertNotifier
-
-    @Binds
     abstract fun bindTaught(impl: RoomTaughtRepository): TaughtRepository
-
-    @Binds
-    abstract fun bindAnnouncer(impl: Speaker): Announcer
 
     companion object {
         @Provides

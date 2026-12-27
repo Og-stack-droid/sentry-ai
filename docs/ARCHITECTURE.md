@@ -24,8 +24,7 @@ A single `app` module with package-level layers. Dependencies point inward:
 - **Services are interfaces** (first example: `DeviceCapabilities`), so tests use fakes
   and a local generative model can later replace the rule-based reasoner.
 - **AGP 9 built-in Kotlin**, with KSP (not kapt) for annotation processing.
-- **No INTERNET permission declared**, and backups are disabled, to keep data on the
-  device. Check the merged manifest after adding ML libraries in Phase 4.
+- **INTERNET is used only by the weather card** (see README), and backups are disabled.
 
 ## Vision pipeline (Phases 4 and 5)
 

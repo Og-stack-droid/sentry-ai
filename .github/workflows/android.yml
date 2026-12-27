@@ -30,12 +30,6 @@ jobs:
         env:
           SENTRY_KEYSTORE_PASSWORD: ${{ secrets.SENTRY_KEYSTORE_PASSWORD }}
         run: bash ./gradlew testDebugUnitTest assembleRelease --stacktrace
-      - name: Check the APK has no internet permission
-        run: |
-          AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
-          PERMS=$("$AAPT" dump permissions app/build/outputs/apk/release/app-release.apk)
-          echo "$PERMS"
-          if echo "$PERMS" | grep -q "android.permission.INTERNET"; then exit 1; fi
       - uses: actions/upload-artifact@v6
         with:
           name: sentry-ai-release-apk

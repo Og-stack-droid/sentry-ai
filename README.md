@@ -35,5 +35,8 @@ works for things the detector draws a box around. Accuracy has not been measured
 
 ## Privacy
 
-MediaPipe's privacy notice says its Tasks APIs send usage metrics to Google. This app
-removes the INTERNET permission, so Android blocks those requests, and CI checks this.
+Detection, teaching and history stay on the phone. The app has the INTERNET permission for
+the weather card: when tapped, it sends the position, rounded to about 1 km, to Open-Meteo
+(free for non-commercial use, data CC BY 4.0). The phone's geocoder may also receive it.
+MediaPipe's privacy notice says its Tasks APIs send usage metrics to Google; with network
+access granted, this app no longer blocks that.

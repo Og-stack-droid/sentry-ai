@@ -50,8 +50,8 @@ fun AssistantRoute(viewModel: AssistantViewModel = hiltViewModel()) {
     val speech = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         if (it.resultCode == Activity.RESULT_OK) {
             val heard = it.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
-            // Shown in the box first, so a wrong transcription can be corrected.
-            if (heard != null) input = heard
+            // Hands-free: what was heard is sent at once and the answer is read out.
+            if (heard != null) viewModel.ask(heard, aloud = true)
         }
     }
 
@@ -127,7 +127,7 @@ fun AssistantRoute(viewModel: AssistantViewModel = hiltViewModel()) {
                     }
                 },
                 modifier = Modifier.weight(1f),
-            ) { Text("Speak") }
+            ) { Text("Talk") }
             Button(
                 onClick = {
                     viewModel.ask(input)

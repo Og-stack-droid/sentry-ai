@@ -19,8 +19,8 @@ android {
         applicationId = "com.sentryai.app"
         minSdk = 26
         targetSdk = 37
-        versionCode = 6
-        versionName = "0.10.0"
+        versionCode = 8
+        versionName = "0.12.0"
         // Phones only; leaves out emulator libraries to keep the APK smaller.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
@@ -85,7 +85,7 @@ dependencies {
     testImplementation(libs.junit)
 }
 
-// Models are fetched once at build time and checked, so the app itself stays offline.
+// Models are fetched once at build time and checked, so detection works offline.
 // Sources and checksums are the ones MediaPipe's official Android samples use.
 val downloadModel = tasks.register("downloadModel") {
     val assets = layout.projectDirectory.dir("src/main/assets").asFile
@@ -96,6 +96,12 @@ val downloadModel = tasks.register("downloadModel") {
             base + "MediaPipe-ObjectDetector-EfficientDet-Lite0/resolve/" +
                 "2c3b3e2fc45b9fddf8ef8ad03a63ca874458add6/efficientdet_lite0_int8.tflite",
             "0720bf247bd76e6594ea28fa9c6f7c5242be774818997dbbeffc4da460c723bb",
+        ),
+        Triple(
+            "efficientdet_lite2.tflite",
+            base + "MediaPipe-ObjectDetector-EfficientDet-Lite2/resolve/" +
+                "50785e6df46b2549e3e3608fa9f0d238f345f482/efficientdet_lite2_float32.tflite",
+            "ad2abbf2b4e10585e15176fd7b5ef03c28dda959ae26fc142549fdd1814db91d",
         ),
         Triple(
             "mobilenet_v3_small.tflite",

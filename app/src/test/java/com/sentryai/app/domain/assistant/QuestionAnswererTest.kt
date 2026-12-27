@@ -24,14 +24,23 @@ class QuestionAnswererTest {
     private fun ask(q: String, c: AssistantContext = context) = QuestionAnswerer().answer(q, c)
 
     @Test
-    fun countsPeople() {
-        assertEquals("At 10:00: 2 people detected.", ask("How many people are in the scene?").text)
+    fun countsPeopleAndSeveralThings() {
+        assertEquals("As of 10:00, I count 2 people.", ask("How many people are in the scene?").text)
+        assertEquals("As of 10:00, I count 2 people and 1 laptop.", ask("how many people and laptops").text)
     }
 
     @Test
     fun findsObjectsAndSides() {
-        assertEquals("At 10:00: 1 laptop detected, on the right.", ask("Can you see a laptop?").text)
-        assertEquals("At 10:00: on the left: person.", ask("Which objects are on the left side?").text)
+        assertEquals("As of 10:00, yes, I see a laptop on the right.", ask("Can you see a laptop?").text)
+        assertEquals("As of 10:00, on the left I see: person.", ask("Which objects are on the left side?").text)
+        assertTrue(ask("Where is my computer?").text.contains("Turn right"))
+    }
+
+    @Test
+    fun describesInEverydayWords() {
+        assertTrue(ask("Describe what you see").text.startsWith("As of 10:00, I can see two people and a laptop."))
+        val room = ask("What is around me?", context.copy(around = mapOf("chair" to 3, "apple" to 1)))
+        assertEquals("In the last minute of scanning I saw three chairs and an apple.", room.text)
     }
 
     @Test
@@ -49,13 +58,19 @@ class QuestionAnswererTest {
     }
 
     @Test
+    fun handlesSmallTalkAndWeather() {
+        assertTrue(ask("Hello!").text.startsWith("Hello"))
+        assertTrue(ask("What's the weather like?").wantsWeather)
+    }
+
+    @Test
     fun admitsWhatItCannotDetect() {
-        assertTrue(ask("Can you see a shoe?").text.startsWith("I cannot detect that"))
+        assertTrue(ask("Can you see a shoe?").text.startsWith("I can't recognise that"))
     }
 
     @Test
     fun saysWhenNothingWasObserved() {
         val text = ask("What is visible?", context.copy(observedAt = null)).text
-        assertTrue(text.startsWith("I have not observed"))
+        assertTrue(text.startsWith("I haven't seen"))
     }
 }

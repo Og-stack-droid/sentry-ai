@@ -19,36 +19,65 @@ data class AssistantContext(
     val lastLabel: String? = null,
     val taughtNames: List<String> = emptyList(),
     val todayStartMs: Long = 0,
+    /** Seen in the last minute of scanning, by type. */
+    val around: Map<String, Int> = emptyMap(),
 )
 
-data class Answer(val text: String, val label: String? = null)
+data class Answer(
+    val text: String,
+    val label: String? = null,
+    /** The caller should reply with the weather instead of [text]. */
+    val wantsWeather: Boolean = false,
+)
 
-/** Answers from stored detections with fixed rules. No generative model is involved. */
+/**
+ * Understands everyday questions with fixed rules and answers only from what was detected.
+ * No generative model is involved, so it cannot make things up.
+ */
 class QuestionAnswerer {
 
     fun answer(question: String, context: AssistantContext): Answer {
         val q = question.lowercase().replace(Regex("[^a-z ]"), " ").replace(Regex(" +"), " ").trim()
-        val label = findLabel(q, context.taughtNames)
-        val follow = label ?: context.lastLabel.takeIf { q.has("it", "them", "they") }
+        val labels = findLabels(q, context.taughtNames)
+        val label = labels.firstOrNull() ?: context.lastLabel.takeIf { q.has("it", "them", "they") }
 
-        return when {
-            q.isEmpty() -> Answer(HELP)
-            q.has("summary", "summarize", "summarise", "today") -> Answer(today(context), context.lastLabel)
-            q.startsWith("where") && follow != null -> Answer(find(follow, context), follow)
-            q.has("changed", "change", "different") -> Answer(changes(context), context.lastLabel)
-            q.has("earlier", "history", "happened", "recorded") || q.startsWith("what left") ->
-                Answer(history(context), context.lastLabel)
-            context.observedAt == null ->
-                Answer("I have not observed anything yet. Open Scanner and point the camera.", label)
-            side(q) != null -> Answer(onSide(side(q)!!, context), label)
-            q.startsWith("how many") -> Answer(count(follow, q, context), follow)
-            follow != null -> Answer(presence(follow, context), follow)
-            q.startsWith("can you see") || q.startsWith("is there") || q.startsWith("are there") ||
-                q.startsWith("where") -> Answer(UNKNOWN)
-            q.has("what", "describe", "visible", "objects", "see", "scene") ->
-                Answer(seen(context, describe(context.objects)))
-            else -> Answer(HELP)
+        smallTalk(q)?.let { return Answer(it, context.lastLabel) }
+        if (q.has("weather", "temperature", "rain", "raining")) {
+            return Answer("", context.lastLabel, wantsWeather = true)
         }
+        if (q.has("summary", "summarize", "summarise", "today")) return Answer(today(context), context.lastLabel)
+        if (q.has("changed", "change", "different")) return Answer(changes(context), context.lastLabel)
+        if (q.has("earlier", "history", "happened", "recorded") || q.startsWith("what left")) {
+            return Answer(history(context), context.lastLabel)
+        }
+        if (q.startsWith("where") && label != null) return Answer(find(label, context), label)
+        if (context.observedAt == null) {
+            return Answer("I haven't seen anything yet. Open the Scanner and point the camera around.", label)
+        }
+
+        val side = side(q)
+        val text = when {
+            q.has("around", "room", "surroundings") -> around(context)
+            side != null -> onSide(side, context)
+            q.has("colour", "color") && label != null -> colour(label, context)
+            q.has("biggest", "largest", "closest", "nearest") -> biggest(context)
+            q.startsWith("how many") -> count(labels.ifEmpty { listOfNotNull(label) }, q, context)
+            labels.size > 1 -> labels.joinToString(" ") { presence(it, context) }
+            label != null -> presence(label, context)
+            q.startsWith("can you see") || q.startsWith("is there") || q.startsWith("are there") ||
+                q.startsWith("where") -> UNKNOWN
+            q.has("what", "describe", "visible", "objects", "see", "scene", "look") -> describe(context)
+            else -> HELP
+        }
+        return Answer(text, label)
+    }
+
+    private fun smallTalk(q: String): String? = when {
+        q in listOf("hi", "hello", "hey", "good morning", "good afternoon", "good evening") ->
+            "Hello. Ask me what I can see, where something is, or what happened today."
+        q.has("thanks", "thank") -> "You're welcome."
+        q == "help" || q == "what can you do" || q == "who are you" -> HELP
+        else -> null
     }
 
     private fun String.has(vararg words: String) = split(" ").any { it in words }
@@ -56,70 +85,126 @@ class QuestionAnswerer {
     private fun side(q: String): Side? = when {
         q.has("left") -> Side.LEFT
         q.has("right") -> Side.RIGHT
-        q.has("center", "centre", "middle") -> Side.CENTER
+        q.has("center", "centre", "middle", "front", "ahead") -> Side.CENTER
         else -> null
     }
 
-    private fun findLabel(q: String, taught: List<String>): String? {
-        val padded = " $q "
-        val names = (taught + LABELS).flatMap { listOf(it to it, SceneAnalyzer.plural(it, 2) to it) } + SYNONYMS
+    /** Every object type named in the question, in the order asked. */
+    private fun findLabels(q: String, taught: List<String>): List<String> {
+        var text = " $q "
+        val names = (taught + LABELS).flatMap {
+            listOf(it to it, SceneAnalyzer.plural(it, 2) to it)
+        } + SYNONYMS
+        val found = mutableListOf<Pair<Int, String>>()
         // Longest first, so "hot dog" wins over "dog".
-        return names.sortedByDescending { it.first.length }
-            .firstOrNull { " ${it.first} " in padded }?.second
+        for ((word, label) in names.sortedByDescending { it.first.length }) {
+            val at = text.indexOf(" $word ")
+            if (at >= 0) {
+                found += at to label
+                text = text.replaceRange(at + 1, at + 1 + word.length, "#".repeat(word.length))
+            }
+        }
+        return found.sortedBy { it.first }.map { it.second }.distinct()
     }
 
-    private fun seen(context: AssistantContext, text: String) = "At ${context.observedAt}: $text"
+    private fun asOf(context: AssistantContext) = "As of ${context.observedAt},"
 
-    private fun describe(objects: List<TrackedObject>): String {
-        if (objects.isEmpty()) return "no objects were detected."
-        val parts = objects.groupingBy { it.label }.eachCount()
-            .map { "${it.value} ${SceneAnalyzer.plural(it.key, it.value)}" }
-        return "I detected " + parts.joinToString(", ") + "."
+    /** "two chairs, a laptop and an apple" */
+    private fun spoken(counts: Map<String, Int>): String {
+        val parts = counts.entries.map { (label, n) -> amount(label, n) }
+        return if (parts.size < 2) parts.joinToString() else {
+            parts.dropLast(1).joinToString(", ") + " and " + parts.last()
+        }
     }
+
+    private fun amount(label: String, n: Int): String {
+        if (n == 1) return (if (label.first() in "aeiou") "an " else "a ") + label
+        return "${NUMBERS.getOrNull(n) ?: n} ${SceneAnalyzer.plural(label, n)}"
+    }
+
+    private fun counts(objects: List<TrackedObject>) = objects.groupingBy { it.label }.eachCount()
+
+    private fun describe(context: AssistantContext): String {
+        if (context.objects.isEmpty()) return "${asOf(context)} I don't see any objects I recognise."
+        val places = context.objects.groupBy { SceneAnalyzer.sideOf(it.box) }
+            .entries.sortedBy { it.key }
+            .joinToString(" ") { (side, list) ->
+                SceneAnalyzer.phrase(side).replaceFirstChar { it.uppercase() } +
+                    ": " + spoken(counts(list)) + "."
+            }
+        return "${asOf(context)} I can see ${spoken(counts(context.objects))}. $places"
+    }
+
+    private fun around(context: AssistantContext) =
+        if (context.around.isEmpty()) {
+            "I didn't recognise anything in the last minute of scanning. Pan the camera slowly."
+        } else {
+            "In the last minute of scanning I saw ${spoken(context.around)}."
+        }
 
     private fun onSide(side: Side, context: AssistantContext): String {
         val matches = context.objects.filter { SceneAnalyzer.sideOf(it.box) == side }
         val where = SceneAnalyzer.phrase(side)
-        return if (matches.isEmpty()) {
-            seen(context, "nothing was detected $where of the image.")
+        if (matches.isEmpty()) return "${asOf(context)} I see nothing $where."
+        val names = matches.joinToString(", ") { listOfNotNull(it.color, it.label).joinToString(" ") }
+        return "${asOf(context)} $where I see: $names."
+    }
+
+    private fun colour(label: String, context: AssistantContext): String {
+        val colours = context.objects.filter { it.label == label }.mapNotNull { it.color }.distinct()
+        return if (colours.isEmpty()) {
+            "I don't have a colour for a $label right now."
         } else {
-            seen(context, "$where: " + matches.joinToString(", ") { listOfNotNull(it.color, it.label).joinToString(" ") } + ".")
+            "${asOf(context)} the $label looks ${colours.joinToString(" and ")}."
         }
     }
 
-    private fun count(label: String?, q: String, context: AssistantContext): String {
-        if (label == null) {
+    /** Size on screen is all the camera knows. It is not a distance. */
+    private fun biggest(context: AssistantContext): String {
+        val item = context.objects.maxByOrNull { it.box.area }
+            ?: return "${asOf(context)} I don't see any objects I recognise."
+        return "${asOf(context)} the ${item.label} takes up the most space in view. " +
+            "That can mean it is closest, but I can't measure distance."
+    }
+
+    private fun count(labels: List<String>, q: String, context: AssistantContext): String {
+        if (labels.isEmpty()) {
             return if (q.has("objects", "things")) {
-                seen(context, "${context.objects.size} objects were detected.")
+                "${asOf(context)} I count ${context.objects.size} objects."
             } else {
                 UNKNOWN
             }
         }
-        val number = context.objects.count { it.label == label }
-        return seen(context, "$number ${SceneAnalyzer.plural(label, number)} detected.")
+        val seen = counts(context.objects)
+        val parts = labels.joinToString(" and ") {
+            val n = seen[it] ?: 0
+            "$n ${SceneAnalyzer.plural(it, n)}"
+        }
+        return "${asOf(context)} I count $parts."
     }
 
     private fun presence(label: String, context: AssistantContext): String {
         val matches = context.objects.filter { it.label == label }
-        if (matches.isEmpty()) return seen(context, "no $label was detected.")
-        val places = matches.joinToString(", ") { SceneAnalyzer.phrase(SceneAnalyzer.sideOf(it.box)) }
-        return seen(context, "${matches.size} ${SceneAnalyzer.plural(label, matches.size)} detected, $places.")
+        if (matches.isEmpty()) return "${asOf(context)} I don't see ${amount(label, 1)}."
+        val places = matches.map { SceneAnalyzer.phrase(SceneAnalyzer.sideOf(it.box)) }.distinct()
+        return "${asOf(context)} yes, I see ${amount(label, matches.size)} ${places.joinToString(" and ")}."
     }
 
     private fun find(label: String, context: AssistantContext): String {
         val now = context.objects.firstOrNull { it.label == label }
         if (context.observedAt != null && now != null) {
-            val direction = when (SceneAnalyzer.sideOf(now.box)) {
+            val side = SceneAnalyzer.sideOf(now.box)
+            val direction = when (side) {
                 Side.LEFT -> "Turn left."
                 Side.RIGHT -> "Turn right."
                 Side.CENTER -> "It is straight ahead."
             }
-            val colour = now.color?.let { "$it " }.orEmpty()
-            return seen(context, "the $colour$label was ${SceneAnalyzer.phrase(SceneAnalyzer.sideOf(now.box))}. $direction")
+            val name = listOfNotNull(now.color, label).joinToString(" ")
+            return "${asOf(context)} the $name was ${SceneAnalyzer.phrase(side)}. $direction"
         }
         val last = context.events.firstOrNull { it.label == label }
         return if (last == null) {
-            "I have no record of a $label."
+            "I have no record of ${amount(label, 1)}."
         } else {
             "It is not in the last view. Last record: ${last.message}."
         }
@@ -139,7 +224,7 @@ class QuestionAnswerer {
     }
 
     private fun changes(context: AssistantContext): String {
-        if (context.scenes.size < 2) return "There are not yet two saved observations to compare."
+        if (context.scenes.size < 2) return "I need two saved observations before I can compare them."
         val now = context.scenes[0].labels.groupingBy { it }.eachCount()
         val before = context.scenes[1].labels.groupingBy { it }.eachCount()
         val differences = (now.keys + before.keys).mapNotNull { label ->
@@ -151,7 +236,7 @@ class QuestionAnswerer {
             }
         }
         return if (differences.isEmpty()) {
-            "The last two saved observations contain the same objects."
+            "Nothing changed between the last two saved observations."
         } else {
             "Since the previous saved observation: " + differences.joinToString(", ") + "."
         }
@@ -166,29 +251,34 @@ class QuestionAnswerer {
 
     companion object {
         val SUGGESTIONS = listOf(
-            "What objects are visible?",
-            "How many people are there?",
-            "Can you see a laptop?",
-            "What changed?",
-            "What is on the left?",
+            "Describe what you see",
+            "What is around me?",
             "Where is my phone?",
+            "How many people are there?",
+            "What changed?",
             "Summarize today",
+            "What's the weather?",
         )
 
         private const val HELP =
-            "I answer with fixed rules about detected objects. Ask what is visible, how many " +
-                "there are, where something is, or what changed."
+            "I can describe the view or the room, count things, find an object, tell you its " +
+                "colour, compare with before, summarize today and check the weather."
         private const val UNKNOWN =
-            "I cannot detect that. The model only knows 80 object types, such as person, " +
-                "laptop, chair, bottle, book and cell phone."
+            "I can't recognise that yet. I know 80 everyday object types, and you can teach me " +
+                "more with Teach on the Scanner."
+
+        private val NUMBERS = listOf(
+            "no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+        )
 
         private val SYNONYMS = listOf(
             "phone" to "cell phone", "phones" to "cell phone", "sofa" to "couch",
             "table" to "dining table", "tables" to "dining table", "television" to "tv",
             "bike" to "bicycle", "persons" to "person", "plant" to "potted plant",
+            "bag" to "handbag", "fridge" to "refrigerator", "computer" to "laptop",
         )
 
-        /** The object types of the COCO dataset used to train EfficientDet-Lite0. */
+        /** The object types of the COCO dataset used to train EfficientDet. */
         private val LABELS = (
             "person,bicycle,car,motorcycle,airplane,bus,train,truck,boat,traffic light,fire hydrant," +
                 "stop sign,parking meter,bench,bird,cat,dog,horse,sheep,cow,elephant,bear,zebra,giraffe," +

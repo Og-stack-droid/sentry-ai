@@ -15,4 +15,5 @@ data class SystemStatus(
 }
 
 const val DETECTION_MODEL_ASSET = "efficientdet_lite0.tflite"
+const val ACCURATE_MODEL_ASSET = "efficientdet_lite2.tflite"
 const val EMBEDDING_MODEL_ASSET = "mobilenet_v3_small.tflite"
