@@ -26,3 +26,15 @@ A single `app` module with package-level layers. Dependencies point inward:
 - **AGP 9 built-in Kotlin**, with KSP (not kapt) for annotation processing.
 - **No INTERNET permission declared**, and backups are disabled, to keep data on the
   device. Check the merged manifest after adding ML libraries in Phase 4.
+
+## Vision pipeline (Phases 4 and 5)
+
+    CameraX frame -> MediaPipeDetector -> ScenePipeline -> LiveSceneStore -> screens
+                                          (tracker, change detector, scene analyzer)
+
+- Detection runs synchronously on one analysis thread, at most 10 times a second.
+  Keep-only-latest backpressure drops frames instead of queueing them.
+- Boxes are stored as fractions of the upright, on-screen image.
+- Tracking is greedy IoU matching per label. An object must be seen in several frames
+  before it counts, which suppresses flicker and duplicate events.
+- Scene text is rule based and describes 2D image positions only.

@@ -2,7 +2,7 @@
 
 On-device vision and scene-analysis assistant for Android (min SDK 26).
 
-**Status: Phase 1 builds. Phases 2 and 3 are written and await a build.** See `docs/CHECKLIST.md`.
+**Status: Phases 4 and 5 are written and await a build and device test.** See `docs/CHECKLIST.md`.
 
 ## Build the APK
 
@@ -19,5 +19,9 @@ folder, let it sync, then run the `app` configuration.
 
 The APK is written to `app/build/outputs/apk/debug/`.
 
-The detection model is not included yet. It is added in Phase 4, so the dashboard
-currently reports it as not installed.
+The build downloads the EfficientDet-Lite0 int8 model and verifies its checksum.
+
+## Privacy
+
+MediaPipe's privacy notice says its Tasks APIs send usage metrics to Google. This app
+removes the INTERNET permission, so Android blocks those requests, and CI checks this.

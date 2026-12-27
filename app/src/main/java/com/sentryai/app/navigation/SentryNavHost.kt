@@ -20,6 +20,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.sentryai.app.R
 import com.sentryai.app.features.dashboard.DashboardRoute
+import com.sentryai.app.features.intelligence.IntelligenceRoute
 import com.sentryai.app.features.pending.PendingScreen
 import com.sentryai.app.features.scanner.ScannerRoute
 import com.sentryai.app.features.settings.SettingsRoute
@@ -82,7 +83,8 @@ fun SentryNavHost() {
             }
             composable(Destination.Scanner.route) { ScannerRoute() }
             composable(Destination.Settings.route) { SettingsRoute() }
-            listOf(Destination.Intelligence, Destination.Assistant, Destination.History)
+            composable(Destination.Intelligence.route) { IntelligenceRoute() }
+            listOf(Destination.Assistant, Destination.History)
                 .forEach { destination ->
                     composable(destination.route) {
                         PendingScreen(destination, onBack = { navController.popBackStack() })

@@ -2,6 +2,7 @@ package com.sentryai.app.features.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.sentryai.app.domain.events.ZonePreset
 import com.sentryai.app.domain.settings.AppSettings
 import com.sentryai.app.domain.settings.Sensitivity
 import com.sentryai.app.domain.settings.SettingsRepository
@@ -24,6 +25,8 @@ class SettingsViewModel @Inject constructor(
     fun setConfidence(value: Float) = viewModelScope.launch { repository.setConfidenceThreshold(value) }
 
     fun setShowStats(value: Boolean) = viewModelScope.launch { repository.setShowPerformanceStats(value) }
+
+    fun setZone(value: ZonePreset) = viewModelScope.launch { repository.setZone(value) }
 
     fun reset() = viewModelScope.launch { repository.reset() }
 }

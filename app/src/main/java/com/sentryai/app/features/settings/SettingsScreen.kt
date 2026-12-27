@@ -26,6 +26,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sentryai.app.core.ui.ScreenColumn
 import com.sentryai.app.core.ui.SectionCard
 import com.sentryai.app.core.ui.openAppSettings
+import com.sentryai.app.domain.events.ZonePreset
 import com.sentryai.app.domain.settings.AppSettings
 import com.sentryai.app.domain.settings.Sensitivity
 import kotlin.math.roundToInt
@@ -47,7 +48,7 @@ fun SettingsRoute(viewModel: SettingsViewModel = hiltViewModel()) {
         Text("Settings", style = MaterialTheme.typography.headlineSmall)
 
         SectionCard("Detection") {
-            Text("Sensitivity (used from Phase 5)")
+            Text("Sensitivity: how quickly changes are reported")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Sensitivity.entries.forEach { option ->
                     FilterChip(
@@ -57,13 +58,25 @@ fun SettingsRoute(viewModel: SettingsViewModel = hiltViewModel()) {
                     )
                 }
             }
-            Text("Confidence threshold: ${(confidence * 100).roundToInt()}% (used from Phase 4)")
+            Text("Confidence threshold: ${(confidence * 100).roundToInt()}%")
             Slider(
                 value = confidence,
                 onValueChange = { confidence = it },
                 onValueChangeFinished = { viewModel.setConfidence(confidence) },
                 valueRange = AppSettings.MIN_CONFIDENCE..AppSettings.MAX_CONFIDENCE,
             )
+        }
+
+        SectionCard("Detection zone") {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ZonePreset.entries.forEach { option ->
+                    FilterChip(
+                        selected = settings.zone == option,
+                        onClick = { viewModel.setZone(option) },
+                        label = { Text(option.title) },
+                    )
+                }
+            }
         }
 
         SectionCard("Camera") {

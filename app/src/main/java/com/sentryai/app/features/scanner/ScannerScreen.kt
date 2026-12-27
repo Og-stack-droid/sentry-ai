@@ -6,7 +6,6 @@ import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.view.PreviewView
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,7 +24,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -94,10 +92,13 @@ private fun CameraContent(viewModel: ScannerViewModel) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val showStats by viewModel.showStats.collectAsStateWithLifecycle()
     val previewView = remember {
-        // COMPATIBLE mode behaves correctly with screen transitions and overlays.
-        PreviewView(context).apply { implementationMode = PreviewView.ImplementationMode.COMPATIBLE }
+        PreviewView(context).apply {
+            // COMPATIBLE mode behaves correctly with screen transitions and overlays.
+            implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+            // The whole image is shown, so boxes are never cropped away.
+            scaleType = PreviewView.ScaleType.FIT_CENTER
+        }
     }
 
     LaunchedEffect(owner, state.preferFront, state.attempt) {
@@ -107,29 +108,36 @@ private fun CameraContent(viewModel: ScannerViewModel) {
         onDispose { viewModel.stopCamera() }
     }
 
-    Box(Modifier.fillMaxSize()) {
-        AndroidView(factory = { previewView }, modifier = Modifier.fillMaxSize())
-
-        val panel = MaterialTheme.colorScheme.background.copy(alpha = 0.8f)
-
-        Column(Modifier.align(Alignment.TopStart).fillMaxWidth().background(panel).padding(16.dp)) {
+    Column(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxWidth().padding(16.dp)) {
             Text(
-                if (state.paused) "Analysis paused" else "Camera live",
+                if (state.paused) "Analysis paused" else "Analyzing: ${state.objects.size} detected",
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.primary,
             )
-            Text("Object detection is not built yet.", style = MaterialTheme.typography.bodySmall)
-            if (showStats && !state.paused) {
-                val fps = state.fps?.let { String.format(Locale.US, "%.1f fps", it) } ?: "measuring"
+            if (state.showStats && !state.paused) {
+                val fps = state.fps?.let { String.format(Locale.US, "%.1f", it) } ?: "-"
+                val time = state.inferenceMs?.toString() ?: "-"
                 Text(
-                    "Analysis stream: $fps" + (state.frameSize?.let { ", $it" } ?: ""),
+                    "$fps analyses per second, $time ms per detection",
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
         }
 
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            AndroidView(factory = { previewView }, modifier = Modifier.fillMaxSize())
+            DetectionOverlay(
+                objects = state.objects,
+                zone = state.zone,
+                imageWidth = state.imageWidth,
+                imageHeight = state.imageHeight,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+
         Column(
-            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(panel).padding(16.dp),
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             state.error?.let {

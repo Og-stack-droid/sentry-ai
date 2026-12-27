@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.sentryai.app.domain.events.ZonePreset
 import com.sentryai.app.domain.settings.AppSettings
 import com.sentryai.app.domain.settings.Sensitivity
 import com.sentryai.app.domain.settings.SettingsRepository
@@ -26,6 +27,7 @@ class DataStoreSettingsRepository @Inject constructor(
         val SENSITIVITY = stringPreferencesKey("sensitivity")
         val CONFIDENCE = floatPreferencesKey("confidence_threshold")
         val PERFORMANCE_STATS = booleanPreferencesKey("show_performance_stats")
+        val ZONE = stringPreferencesKey("zone")
     }
 
     override val settings: Flow<AppSettings> = store.data
@@ -40,6 +42,7 @@ class DataStoreSettingsRepository @Inject constructor(
                     prefs[Keys.CONFIDENCE] ?: AppSettings.DEFAULT_CONFIDENCE,
                 ),
                 showPerformanceStats = prefs[Keys.PERFORMANCE_STATS] ?: true,
+                zone = AppSettings.zoneFrom(prefs[Keys.ZONE]),
             )
         }
 
@@ -53,6 +56,10 @@ class DataStoreSettingsRepository @Inject constructor(
 
     override suspend fun setShowPerformanceStats(value: Boolean) {
         store.edit { it[Keys.PERFORMANCE_STATS] = value }
+    }
+
+    override suspend fun setZone(value: ZonePreset) {
+        store.edit { it[Keys.ZONE] = value.name }
     }
 
     override suspend fun reset() {

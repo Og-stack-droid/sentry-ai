@@ -1,30 +1,41 @@
 package com.sentryai.app.features.scanner
 
+import android.graphics.Bitmap
+import android.os.SystemClock
 import androidx.camera.core.Preview
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.sentryai.app.data.camera.CameraXController
 import com.sentryai.app.data.camera.FrameInfo
+import com.sentryai.app.data.detection.MediaPipeDetector
 import com.sentryai.app.domain.camera.FrameRateMeter
+import com.sentryai.app.domain.events.ZonePreset
+import com.sentryai.app.domain.scene.LiveSceneStore
+import com.sentryai.app.domain.scene.ScenePipeline
+import com.sentryai.app.domain.settings.AppSettings
 import com.sentryai.app.domain.settings.SettingsRepository
+import com.sentryai.app.domain.tracking.TrackedObject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
 data class ScannerState(
     val preferFront: Boolean = false,
     val canSwitch: Boolean = false,
     val paused: Boolean = false,
+    val objects: List<TrackedObject> = emptyList(),
+    val imageWidth: Int = 3,
+    val imageHeight: Int = 4,
     val fps: Float? = null,
-    val frameSize: String? = null,
+    val inferenceMs: Long? = null,
+    val zone: ZonePreset = ZonePreset.OFF,
+    val showStats: Boolean = false,
     val error: String? = null,
     /** Bumped by Retry so the screen binds the camera again. */
     val attempt: Int = 0,
@@ -33,23 +44,38 @@ data class ScannerState(
 @HiltViewModel
 class ScannerViewModel @Inject constructor(
     private val camera: CameraXController,
-    settings: SettingsRepository,
+    private val detector: MediaPipeDetector,
+    private val store: LiveSceneStore,
+    repository: SettingsRepository,
 ) : ViewModel() {
     private val meter = FrameRateMeter()
+    private val pipeline = ScenePipeline()
     private val _state = MutableStateFlow(ScannerState())
     val state: StateFlow<ScannerState> = _state.asStateFlow()
 
-    val showStats: StateFlow<Boolean> = settings.settings
-        .map { it.showPerformanceStats }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+    @Volatile
+    private var settings = AppSettings()
+
+    // Only touched on the analysis thread.
+    private var lastProcessedNanos = 0L
+
+    init {
+        viewModelScope.launch {
+            repository.settings.collect { value ->
+                settings = value
+                _state.update { it.copy(zone = value.zone, showStats = value.showPerformanceStats) }
+            }
+        }
+    }
 
     suspend fun startCamera(owner: LifecycleOwner, surfaceProvider: Preview.SurfaceProvider) {
         try {
+            stopAnalysis()
             val bound = camera.bind(owner, surfaceProvider, _state.value.preferFront)
             _state.update {
                 it.copy(preferFront = bound.usingFront, canSwitch = bound.canSwitch, error = null)
             }
-            applyAnalysis()
+            startAnalysis()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -58,39 +84,85 @@ class ScannerViewModel @Inject constructor(
     }
 
     fun stopCamera() {
+        stopAnalysis()
         camera.unbind()
-        _state.update { it.copy(fps = null, frameSize = null) }
     }
 
     fun togglePause() {
-        _state.update { it.copy(paused = !it.paused, fps = null) }
-        applyAnalysis()
+        val pause = !_state.value.paused
+        _state.update { it.copy(paused = pause) }
+        if (pause) stopAnalysis() else startAnalysis()
     }
 
     fun switchCamera() = _state.update { it.copy(preferFront = !it.preferFront) }
 
-    fun retry() = _state.update { it.copy(error = null, attempt = it.attempt + 1) }
-
-    private fun applyAnalysis() {
-        camera.setFrameListener(null)
-        meter.reset()
-        if (!_state.value.paused) camera.setFrameListener(::onFrame)
+    fun retry() {
+        _state.update { it.copy(error = null, paused = false, attempt = it.attempt + 1) }
     }
 
-    // Runs on the analysis thread.
-    private fun onFrame(frame: FrameInfo) {
-        val fps = meter.onFrame(frame.timestampNanos) ?: return
-        _state.update {
-            if (it.paused) {
-                it
-            } else {
-                val upright = frame.rotationDegrees % 180 == 0
-                val width = if (upright) frame.width else frame.height
-                val height = if (upright) frame.height else frame.width
-                it.copy(fps = fps, frameSize = "$width x $height")
-            }
+    private fun startAnalysis() {
+        if (_state.value.paused) return
+        camera.setFrameListener(::wantsFrame, ::onFrame)
+    }
+
+    private fun stopAnalysis() {
+        camera.setFrameListener(::wantsFrame, null)
+        // Queued behind any frame in progress, so nothing stale survives the reset.
+        camera.runOnAnalysisThread {
+            pipeline.reset()
+            meter.reset()
+            lastProcessedNanos = 0L
+            _state.update { it.copy(objects = emptyList(), fps = null, inferenceMs = null) }
         }
     }
 
-    override fun onCleared() = camera.shutdown()
+    private fun wantsFrame(timestampNanos: Long): Boolean =
+        timestampNanos - lastProcessedNanos >= MIN_FRAME_INTERVAL_NANOS
+
+    // Runs on the analysis thread.
+    private fun onFrame(bitmap: Bitmap, frame: FrameInfo) {
+        lastProcessedNanos = frame.timestampNanos
+        try {
+            val started = SystemClock.elapsedRealtime()
+            val detections = detector.detect(bitmap)
+            val finished = SystemClock.elapsedRealtime()
+            if (_state.value.paused) return
+
+            val now = System.currentTimeMillis()
+            val update = pipeline.process(detections, settings, finished, now)
+            store.publish(update, now)
+            val fps = meter.onFrame(frame.timestampNanos)
+            _state.update {
+                it.copy(
+                    objects = update.objects,
+                    imageWidth = frame.width,
+                    imageHeight = frame.height,
+                    inferenceMs = finished - started,
+                    fps = fps ?: it.fps,
+                )
+            }
+        } catch (e: Exception) {
+            fail("Object detection failed: ${e.message}")
+        } catch (e: UnsatisfiedLinkError) {
+            fail("Object detection is not supported on this device.")
+        } catch (e: OutOfMemoryError) {
+            fail("The device ran out of memory. Close other apps and retry.")
+        }
+    }
+
+    private fun fail(message: String) {
+        camera.setFrameListener(::wantsFrame, null)
+        _state.update { it.copy(error = message, paused = true, objects = emptyList()) }
+    }
+
+    override fun onCleared() {
+        camera.setFrameListener(::wantsFrame, null)
+        camera.runOnAnalysisThread { detector.close() }
+        camera.shutdown()
+    }
+
+    private companion object {
+        /** At most 10 analyses a second, to save battery and heat. */
+        const val MIN_FRAME_INTERVAL_NANOS = 100_000_000L
+    }
 }

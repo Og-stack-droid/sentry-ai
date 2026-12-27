@@ -11,7 +11,11 @@
   - [x] Written
   - [ ] Build passes and checked on device
 - [ ] Phase 4: MediaPipe, EfficientDet-Lite0 model download, bounding boxes
+  - [x] Written
+  - [ ] Build passes and checked on device
 - [ ] Phase 5: tracking (IoU), scene intelligence, change detection
+  - [x] Written, logic unit tested
+  - [ ] Checked on device
 - [ ] Phase 6: Room, event history, persistence
 - [ ] Phase 7: assistant, speech, notifications
 - [ ] Phase 8: optimisation, tests, documentation, release APK

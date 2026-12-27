@@ -1,3 +1,6 @@
+import java.net.URI
+import java.security.MessageDigest
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -16,8 +19,10 @@ android {
         applicationId = "com.sentryai.app"
         minSdk = 26
         targetSdk = 37
-        versionCode = 2
-        versionName = "0.3.0"
+        versionCode = 3
+        versionName = "0.5.0"
+        // Phones only; leaves out emulator libraries to keep the APK smaller.
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 
     buildTypes {
@@ -59,6 +64,27 @@ dependencies {
     implementation(libs.androidx.camera.lifecycle)
     implementation(libs.androidx.camera.view)
     implementation(libs.androidx.datastore.preferences)
+    implementation(libs.mediapipe.tasks.vision)
 
     testImplementation(libs.junit)
 }
+
+// The model is fetched once at build time and checked, so the app itself stays offline.
+// Source and checksum are the ones MediaPipe's official Android sample uses.
+val downloadModel = tasks.register("downloadModel") {
+    val target = layout.projectDirectory.file("src/main/assets/efficientdet_lite0.tflite").asFile
+    val url = "https://huggingface.co/litert-community/MediaPipe-ObjectDetector-EfficientDet-Lite0/" +
+        "resolve/2c3b3e2fc45b9fddf8ef8ad03a63ca874458add6/efficientdet_lite0_int8.tflite"
+    val sha256 = "0720bf247bd76e6594ea28fa9c6f7c5242be774818997dbbeffc4da460c723bb"
+    outputs.file(target)
+    doLast {
+        fun hash(bytes: ByteArray) = MessageDigest.getInstance("SHA-256")
+            .digest(bytes).joinToString("") { "%02x".format(it) }
+        if (target.exists() && hash(target.readBytes()) == sha256) return@doLast
+        val bytes = URI(url).toURL().openStream().use { it.readBytes() }
+        check(hash(bytes) == sha256) { "Model checksum does not match" }
+        target.parentFile.mkdirs()
+        target.writeBytes(bytes)
+    }
+}
+tasks.matching { it.name == "preBuild" }.configureEach { dependsOn(downloadModel) }

@@ -15,6 +15,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sentryai.app.core.ui.ScreenColumn
 import com.sentryai.app.core.ui.SectionCard
+import com.sentryai.app.domain.scene.LiveScene
 import com.sentryai.app.domain.system.SystemStatus
 import com.sentryai.app.navigation.Destination
 
@@ -24,11 +25,12 @@ fun DashboardRoute(
     viewModel: DashboardViewModel = hiltViewModel(),
 ) {
     val status by viewModel.status.collectAsStateWithLifecycle()
-    DashboardScreen(status, onOpen)
+    val scene by viewModel.scene.collectAsStateWithLifecycle()
+    DashboardScreen(status, scene, onOpen)
 }
 
 @Composable
-private fun DashboardScreen(status: SystemStatus, onOpen: (Destination) -> Unit) {
+private fun DashboardScreen(status: SystemStatus, scene: LiveScene, onOpen: (Destination) -> Unit) {
     ScreenColumn {
         Text("SENTRY AI", style = MaterialTheme.typography.headlineMedium)
         Text("On-device vision assistant", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -48,10 +50,15 @@ private fun DashboardScreen(status: SystemStatus, onOpen: (Destination) -> Unit)
         }
 
         SectionCard("Total detections") {
-            Text("Not counted yet. Detection arrives in Phase 4.")
+            Text("${scene.totalObjects} objects tracked since the app opened")
         }
         SectionCard("Recent events") {
-            Text("None recorded. Event history arrives in Phase 6.")
+            if (scene.events.isEmpty()) Text("None yet.")
+            scene.events.take(3).forEach { Text(it.message) }
+            Text(
+                "Events are not saved after the app closes until Phase 6.",
+                style = MaterialTheme.typography.bodySmall,
+            )
         }
 
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
