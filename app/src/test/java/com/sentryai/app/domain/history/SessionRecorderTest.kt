@@ -39,6 +39,7 @@ class SessionRecorderTest {
         override suspend fun sceneLabels(sceneId: Long) = emptyList<String>()
         override suspend fun deleteEvent(id: Long) = Unit
         override suspend fun clear() = Unit
+        override suspend fun deleteBefore(timeMs: Long) = Unit
     }
 
     private val history = FakeHistory()

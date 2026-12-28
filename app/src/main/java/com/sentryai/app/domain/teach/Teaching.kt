@@ -12,6 +12,7 @@ interface TaughtRepository {
     val samples: Flow<List<TaughtSample>>
     suspend fun add(name: String, vector: FloatArray)
     suspend fun forget(name: String)
+    suspend fun rename(name: String, newName: String)
 }
 
 /** Lower case letters and single spaces, so the assistant can find the name in a question. */

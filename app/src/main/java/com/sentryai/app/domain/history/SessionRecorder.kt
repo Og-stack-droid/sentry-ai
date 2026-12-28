@@ -1,5 +1,6 @@
 package com.sentryai.app.domain.history
 
+import com.sentryai.app.domain.events.EventType
 import com.sentryai.app.domain.alerts.AlertNotifier
 import com.sentryai.app.domain.alerts.AlertPolicy
 import com.sentryai.app.domain.alerts.Announcer
@@ -68,14 +69,26 @@ class SessionRecorder(
             is Command.Record -> {
                 val update = command.update
                 val alerts = policy.select(update.events, command.settings, command.timeMs)
-                if (command.settings.spokenAlerts && alerts.isNotEmpty()) {
-                    // One sentence, so later alerts do not cut off earlier ones.
-                    announcer.speak(alerts.joinToString(". ") { it.message.replace(Regex(" #\\d+"), "") })
+                val alertsAloud = if (command.settings.spokenAlerts) alerts else emptyList()
+                val arrivals = if (command.settings.announce) {
+                    update.events.filter { it.type == EventType.ENTERED }
+                } else {
+                    emptyList()
+                }
+                // One sentence, so later messages do not cut off earlier ones.
+                val aloud = (alertsAloud + arrivals).distinct()
+                if (aloud.isNotEmpty()) {
+                    announcer.speak(aloud.joinToString(". ") { it.message.replace(Regex(" #\\d+"), "") })
                 }
                 val notified = if (command.settings.alertsEnabled) {
                     alerts.filter { notifier.show(it) }.toSet()
                 } else {
                     emptySet()
+                }
+                if (command.settings.privateMode) return
+                val days = command.settings.retentionDays
+                if (sessionId == null && days > 0) {
+                    history.deleteBefore(command.timeMs - days * 86_400_000L)
                 }
                 val id = sessionId
                     ?: history.startSession(command.timeMs, command.settings).also { sessionId = it }

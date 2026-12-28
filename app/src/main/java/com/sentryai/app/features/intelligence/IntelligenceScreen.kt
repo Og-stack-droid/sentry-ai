@@ -1,6 +1,9 @@
 package com.sentryai.app.features.intelligence
 
+import android.content.Intent
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -27,6 +30,7 @@ class IntelligenceViewModel @Inject constructor(store: LiveSceneStore) : ViewMod
 fun IntelligenceRoute(viewModel: IntelligenceViewModel = hiltViewModel()) {
     val scene by viewModel.scene.collectAsStateWithLifecycle()
     val time = DateFormat.getTimeInstance()
+    val context = LocalContext.current
     val description = scene.description
 
     ScreenColumn {
@@ -41,6 +45,17 @@ fun IntelligenceRoute(viewModel: IntelligenceViewModel = hiltViewModel()) {
             Text(description.summary)
             Text("Rule-based summary of detector results.", style = MaterialTheme.typography.bodySmall)
         }
+        OutlinedButton(onClick = {
+            val text = "Seen at ${time.format(Date(scene.updatedAtMs))}: ${description.summary}"
+            val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+            context.startActivity(Intent.createChooser(send, "Share summary"))
+        }) { Text("Share summary") }
+        OutlinedButton(onClick = {
+            val list = scene.around.entries.joinToString("\n") { "${it.key}: ${it.value}" }
+            val send = Intent(Intent.ACTION_SEND).setType("text/plain")
+                .putExtra(Intent.EXTRA_TEXT, "Room list\n$list")
+            context.startActivity(Intent.createChooser(send, "Share room list"))
+        }) { Text("Share room list (last minute)") }
         SectionCard("Object counts") {
             if (description.counts.isEmpty()) Text("None")
             description.counts.forEach { (label, count) ->

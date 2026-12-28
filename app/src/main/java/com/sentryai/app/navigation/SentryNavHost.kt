@@ -23,7 +23,9 @@ import com.sentryai.app.R
 import com.sentryai.app.features.assistant.AssistantRoute
 import com.sentryai.app.features.dashboard.DashboardRoute
 import com.sentryai.app.features.history.HistoryRoute
+import com.sentryai.app.features.insights.InsightsRoute
 import com.sentryai.app.features.intelligence.IntelligenceRoute
+import com.sentryai.app.features.photo.PhotoRoute
 import com.sentryai.app.features.scanner.ScannerRoute
 import com.sentryai.app.features.settings.SettingsRoute
 
@@ -32,6 +34,7 @@ private data class Tab(val destination: Destination, val label: String, val icon
 private val tabs = listOf(
     Tab(Destination.Dashboard, "Home", R.drawable.ic_nav_home),
     Tab(Destination.Scanner, "Scanner", R.drawable.ic_nav_camera),
+    Tab(Destination.Assistant, "Ask", R.drawable.ic_nav_assistant),
     Tab(Destination.History, "History", R.drawable.ic_nav_history),
     Tab(Destination.Settings, "Settings", R.drawable.ic_nav_settings),
 )
@@ -88,6 +91,8 @@ fun SentryNavHost() {
             composable(Destination.Intelligence.route) { IntelligenceRoute() }
             composable(Destination.Assistant.route) { AssistantRoute() }
             composable(Destination.History.route) { HistoryRoute() }
+            composable(Destination.Insights.route) { InsightsRoute() }
+            composable(Destination.Photo.route) { PhotoRoute() }
         }
     }
 }

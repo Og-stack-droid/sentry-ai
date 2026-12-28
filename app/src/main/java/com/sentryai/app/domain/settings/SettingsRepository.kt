@@ -14,7 +14,12 @@ interface SettingsRepository {
     suspend fun setZoneAlerts(value: Boolean)
     suspend fun setMatchThreshold(value: Float)
     suspend fun setOption(option: Option, value: Boolean)
+    suspend fun setHidden(label: String, hidden: Boolean)
+    suspend fun setCooldown(seconds: Int)
+    suspend fun setSnoozeUntil(timeMs: Long)
+    suspend fun setAccent(index: Int)
+    suspend fun setRetentionDays(days: Int)
     suspend fun reset()
 }
 
-enum class Option { ITEM_ALERTS, SPOKEN_ALERTS, NIGHT_ONLY, BATTERY_SAVER, ACCURATE_MODEL }
+enum class Option { ITEM_ALERTS, SPOKEN_ALERTS, NIGHT_ONLY, BATTERY_SAVER, ACCURATE_MODEL, PRIVATE_MODE, LIGHT_THEME, HIGH_CONTRAST, LARGE_TEXT, ANNOUNCE, HAPTICS, WELCOMED }

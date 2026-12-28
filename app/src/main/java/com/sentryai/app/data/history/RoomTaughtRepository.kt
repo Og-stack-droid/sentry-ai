@@ -24,4 +24,6 @@ class RoomTaughtRepository @Inject constructor(private val dao: TaughtDao) : Tau
     }
 
     override suspend fun forget(name: String) = dao.delete(name)
+
+    override suspend fun rename(name: String, newName: String) = dao.rename(name, newName)
 }

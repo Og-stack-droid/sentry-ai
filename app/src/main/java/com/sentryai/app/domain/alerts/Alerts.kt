@@ -16,7 +16,6 @@ interface Announcer {
 
 /** Picks the events worth a notification and stops quick repeats. Not thread safe. */
 class AlertPolicy(
-    private val cooldownMs: Long = 30_000,
     private val hourOf: (Long) -> Int = { time ->
         Calendar.getInstance().apply { timeInMillis = time }.get(Calendar.HOUR_OF_DAY)
     },
@@ -25,6 +24,7 @@ class AlertPolicy(
 
     fun select(events: List<SceneEvent>, settings: AppSettings, nowMs: Long): List<SceneEvent> {
         if (!settings.alertsEnabled && !settings.spokenAlerts) return emptyList()
+        if (nowMs < settings.snoozeUntilMs) return emptyList()
         if (settings.nightOnly && hourOf(nowMs) in 6..21) return emptyList()
         return events.filter { event ->
             val wanted = when (event.type) {
@@ -36,7 +36,7 @@ class AlertPolicy(
             if (!wanted) return@filter false
             val key = "${event.type}:${event.label}"
             val previous = lastSent[key]
-            if (previous != null && nowMs - previous < cooldownMs) return@filter false
+            if (previous != null && nowMs - previous < settings.cooldownSeconds * 1_000L) return@filter false
             lastSent[key] = nowMs
             true
         }

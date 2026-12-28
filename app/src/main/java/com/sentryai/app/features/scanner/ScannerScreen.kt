@@ -1,5 +1,9 @@
 package com.sentryai.app.features.scanner
 
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTransformGestures
+import android.view.HapticFeedbackConstants
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
@@ -114,6 +118,12 @@ private fun CameraContent(viewModel: ScannerViewModel) {
     // Boxes are frozen when the dialog opens, so the choices do not jump around.
     var teachChoices by remember { mutableStateOf<List<TrackedObject>?>(null) }
 
+    val view = LocalView.current
+    val centred = state.objects.any { it.box.centerX in 0.4f..0.6f && it.box.centerY in 0.4f..0.6f }
+    LaunchedEffect(centred) {
+        if (centred && state.haptics) view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+    }
+
     LaunchedEffect(owner, state.preferFront, state.attempt) {
         viewModel.startCamera(owner, previewView.surfaceProvider)
     }
@@ -147,6 +157,12 @@ private fun CameraContent(viewModel: ScannerViewModel) {
                 imageHeight = state.imageHeight,
                 modifier = Modifier.fillMaxSize(),
             )
+            // On top of the preview, so two fingers zoom.
+            Box(
+                Modifier.fillMaxSize().pointerInput(Unit) {
+                    detectTransformGestures { _, _, factor, _ -> viewModel.pinch(factor) }
+                },
+            )
         }
 
         Column(
@@ -169,6 +185,7 @@ private fun CameraContent(viewModel: ScannerViewModel) {
                     modifier = Modifier.weight(1f).semantics { contentDescription = "Zoom" },
                 )
             }
+            if (state.lowLight && !state.paused) Text("Low light. Results may be poor.")
             state.teachMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
             OutlinedButton(
                 onClick = { teachChoices = state.objects.filter { it.label != "person" } },

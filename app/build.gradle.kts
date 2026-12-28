@@ -19,8 +19,8 @@ android {
         applicationId = "com.sentryai.app"
         minSdk = 26
         targetSdk = 37
-        versionCode = 8
-        versionName = "0.12.0"
+        versionCode = 11
+        versionName = "0.15.0"
         // Phones only; leaves out emulator libraries to keep the APK smaller.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }

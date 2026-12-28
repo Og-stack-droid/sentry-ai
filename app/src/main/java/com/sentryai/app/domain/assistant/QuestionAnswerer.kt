@@ -21,6 +21,7 @@ data class AssistantContext(
     val todayStartMs: Long = 0,
     /** Seen in the last minute of scanning, by type. */
     val around: Map<String, Int> = emptyMap(),
+    val timeOf: (Long) -> String = { it.toString() },
 )
 
 data class Answer(
@@ -38,12 +39,17 @@ class QuestionAnswerer {
 
     fun answer(question: String, context: AssistantContext): Answer {
         val q = question.lowercase().replace(Regex("[^a-z ]"), " ").replace(Regex(" +"), " ").trim()
+            .split(" ").joinToString(" ") { correct(it, context.taughtNames) }
         val labels = findLabels(q, context.taughtNames)
         val label = labels.firstOrNull() ?: context.lastLabel.takeIf { q.has("it", "them", "they") }
 
         smallTalk(q)?.let { return Answer(it, context.lastLabel) }
         if (q.has("weather", "temperature", "rain", "raining")) {
             return Answer("", context.lastLabel, wantsWeather = true)
+        }
+        if (q.has("yesterday")) return Answer(yesterday(context), context.lastLabel)
+        if (q.has("last") && q.has("see", "saw", "seen") && label != null) {
+            return Answer(lastSeen(label, context), label)
         }
         if (q.has("summary", "summarize", "summarise", "today")) return Answer(today(context), context.lastLabel)
         if (q.has("changed", "change", "different")) return Answer(changes(context), context.lastLabel)
@@ -70,6 +76,40 @@ class QuestionAnswerer {
             else -> HELP
         }
         return Answer(text, label)
+    }
+
+    /** Fixes a single slip, such as "laptpo", in longer words that name an object. */
+    private fun correct(word: String, taught: List<String>): String {
+        if (word.length < 6) return word
+        val known = LABELS + taught + SYNONYMS.map { it.first }
+        if (word in known || word.removeSuffix("s") in known) return word
+        return known.singleOrNull { oneSlip(word, it) } ?: word
+    }
+
+    /** True if one added, missing, wrong or swapped letter separates the words. */
+    private fun oneSlip(a: String, b: String): Boolean {
+        if (a == b || kotlin.math.abs(a.length - b.length) > 1) return false
+        val start = a.commonPrefixWith(b).length
+        val x = a.substring(start)
+        val y = b.substring(start)
+        return x.drop(1) == y.drop(1) || x.drop(1) == y || x == y.drop(1) ||
+            (x.length > 1 && y.length > 1 && x[0] == y[1] && x[1] == y[0] && x.drop(2) == y.drop(2))
+    }
+
+    private fun lastSeen(label: String, context: AssistantContext): String {
+        if (context.observedAt != null && context.objects.any { it.label == label }) {
+            return "${asOf(context)} the $label was in view."
+        }
+        val last = context.events.firstOrNull { it.label == label }
+            ?: return "I have no record of ${amount(label, 1)}."
+        return "Last record of the $label: ${context.timeOf(last.timeMs)}, ${last.message}."
+    }
+
+    private fun yesterday(context: AssistantContext): String {
+        val start = context.todayStartMs - 86_400_000L
+        val events = context.events.filter { it.timeMs >= start && it.timeMs < context.todayStartMs }
+        if (events.isEmpty()) return "Nothing was recorded yesterday."
+        return "Yesterday: ${events.size} events. The latest was: ${events.first().message}."
     }
 
     private fun smallTalk(q: String): String? = when {

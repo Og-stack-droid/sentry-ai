@@ -2,6 +2,9 @@ package com.sentryai.app.features.assistant
 
 import android.app.Activity
 import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import android.content.Intent
 import android.speech.RecognizerIntent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -45,7 +48,10 @@ fun AssistantRoute(viewModel: AssistantViewModel = hiltViewModel()) {
     val messages by viewModel.messages.collectAsStateWithLifecycle()
     var input by rememberSaveable { mutableStateOf("") }
     var notice by rememberSaveable { mutableStateOf<String?>(null) }
+    var search by rememberSaveable { mutableStateOf("") }
+    val shown = messages.filter { it.text.contains(search.trim(), ignoreCase = true) }
     val list = rememberLazyListState()
+    val context = LocalContext.current
 
     val speech = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         if (it.resultCode == Activity.RESULT_OK) {
@@ -56,7 +62,7 @@ fun AssistantRoute(viewModel: AssistantViewModel = hiltViewModel()) {
     }
 
     LaunchedEffect(messages.size) {
-        if (messages.isNotEmpty()) list.animateScrollToItem(messages.lastIndex)
+        if (shown.isNotEmpty()) list.animateScrollToItem(shown.lastIndex)
     }
 
     Column(
@@ -71,12 +77,22 @@ fun AssistantRoute(viewModel: AssistantViewModel = hiltViewModel()) {
             TextButton(onClick = viewModel::clear) { Text("Clear") }
         }
 
+        if (messages.size > 6) {
+            OutlinedTextField(
+                value = search,
+                onValueChange = { search = it },
+                label = { Text("Search this chat") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+
         LazyColumn(
             state = list,
             modifier = Modifier.weight(1f).fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            items(messages, key = { it.id }) { message ->
+            items(shown, key = { it.id }) { message ->
                 val colors = if (message.fromUser) {
                     CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
                 } else {
@@ -86,7 +102,13 @@ fun AssistantRoute(viewModel: AssistantViewModel = hiltViewModel()) {
                     Column(Modifier.padding(12.dp)) {
                         Text(message.text)
                         if (!message.fromUser) {
-                            TextButton(onClick = { viewModel.speak(message.text) }) { Text("Read aloud") }
+                            Row {
+                                TextButton(onClick = { viewModel.speak(message.text) }) { Text("Read aloud") }
+                                TextButton(onClick = {
+                                    context.getSystemService(ClipboardManager::class.java)
+                                        .setPrimaryClip(ClipData.newPlainText("Answer", message.text))
+                                }) { Text("Copy") }
+                            }
                         }
                     }
                 }

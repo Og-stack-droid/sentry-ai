@@ -9,6 +9,8 @@ data class TrackedObject(
     val score: Float,
     val box: BoundingBox,
     val color: String? = null,
+    /** Time in view and direction, shown on the camera. */
+    val note: String? = null,
 )
 
 data class TrackingConfig(

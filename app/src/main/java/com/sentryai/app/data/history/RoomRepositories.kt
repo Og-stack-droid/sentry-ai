@@ -80,6 +80,8 @@ class RoomHistoryRepository @Inject constructor(private val dao: HistoryDao) : H
     override suspend fun deleteEvent(id: Long) = dao.deleteEvent(id)
 
     override suspend fun clear() = dao.clear()
+
+    override suspend fun deleteBefore(timeMs: Long) = dao.deleteScenesBefore(timeMs)
 }
 
 class RoomConversationRepository @Inject constructor(

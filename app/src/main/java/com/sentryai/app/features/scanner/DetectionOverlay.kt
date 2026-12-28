@@ -18,6 +18,9 @@ import com.sentryai.app.domain.events.ZonePreset
 import com.sentryai.app.domain.tracking.TrackedObject
 import kotlin.math.roundToInt
 
+private val ANIMALS = setOf("bird", "cat", "dog", "horse", "sheep", "cow", "elephant", "bear", "zebra", "giraffe")
+private val VEHICLES = setOf("bicycle", "car", "motorcycle", "airplane", "bus", "train", "truck", "boat")
+
 /** Draws over a FIT_CENTER preview, using the same scaling as the preview. */
 @Composable
 fun DetectionOverlay(
@@ -50,10 +53,17 @@ fun DetectionOverlay(
 
         objects.forEach { item ->
             val corner = topLeft(item.box)
-            drawRect(accent, corner, boxSize(item.box), style = Stroke(width = 2.dp.toPx()))
+            // People, animals and vehicles get their own colours.
+            val color = when (item.label) {
+                "person" -> Color(0xFFFFB454)
+                in ANIMALS -> Color(0xFF7DDC84)
+                in VEHICLES -> Color(0xFFC9A0FF)
+                else -> accent
+            }
+            drawRect(color, corner, boxSize(item.box), style = Stroke(width = 2.dp.toPx()))
 
             val label = measurer.measure(
-                "${item.color?.let { "$it " }.orEmpty()}${item.label} ${(item.score * 100).roundToInt()}% #${item.id}",
+                "${item.color?.let { "$it " }.orEmpty()}${item.label} ${(item.score * 100).roundToInt()}% #${item.id}" + item.note?.let { "  $it" }.orEmpty(),
                 TextStyle(color = Color.Black, fontSize = 12.sp),
             )
             val labelSize = Size(label.size.width.toFloat(), label.size.height.toFloat())
@@ -61,7 +71,7 @@ fun DetectionOverlay(
                 corner.x.coerceIn(0f, (size.width - labelSize.width).coerceAtLeast(0f)),
                 (corner.y - labelSize.height).coerceAtLeast(0f),
             )
-            drawRect(accent, at, labelSize)
+            drawRect(color, at, labelSize)
             drawText(label, topLeft = at)
         }
     }

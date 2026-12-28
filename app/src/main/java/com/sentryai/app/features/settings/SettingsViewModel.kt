@@ -1,5 +1,6 @@
 package com.sentryai.app.features.settings
 
+import com.sentryai.app.domain.teach.cleanName
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.sentryai.app.domain.events.ZonePreset
@@ -50,6 +51,26 @@ class SettingsViewModel @Inject constructor(
 
     fun setOption(option: Option, value: Boolean) =
         viewModelScope.launch { repository.setOption(option, value) }
+
+    fun setHidden(label: String, hidden: Boolean) =
+        viewModelScope.launch { repository.setHidden(label, hidden) }
+
+    fun setCooldown(seconds: Int) = viewModelScope.launch { repository.setCooldown(seconds) }
+
+    fun snooze(minutes: Int) = viewModelScope.launch {
+        val until = if (minutes == 0) 0 else System.currentTimeMillis() + minutes * 60_000L
+        repository.setSnoozeUntil(until)
+    }
+
+    fun setAccent(index: Int) = viewModelScope.launch { repository.setAccent(index) }
+
+    fun setRetention(days: Int) = viewModelScope.launch { repository.setRetentionDays(days) }
+
+    fun rename(name: String, newName: String) {
+        val clean = cleanName(newName)
+        if (clean.isEmpty() || clean == "person") return
+        viewModelScope.launch { taughtRepository.rename(name, clean) }
+    }
 
     fun setAlerts(value: Boolean) = viewModelScope.launch { repository.setAlertsEnabled(value) }
 

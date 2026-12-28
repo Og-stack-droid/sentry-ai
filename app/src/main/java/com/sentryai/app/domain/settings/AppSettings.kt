@@ -20,6 +20,23 @@ data class AppSettings(
     val batterySaver: Boolean = false,
     /** The larger detection model: finds more, runs slower. */
     val accurateModel: Boolean = false,
+    /** Alerts still work, but no events are saved. */
+    val privateMode: Boolean = false,
+    /** Object types the camera should ignore. */
+    val hiddenLabels: Set<String> = emptySet(),
+    val cooldownSeconds: Int = 30,
+    val snoozeUntilMs: Long = 0,
+    val lightTheme: Boolean = false,
+    val highContrast: Boolean = false,
+    val largeText: Boolean = false,
+    val accent: Int = 0,
+    /** Say each new object aloud. */
+    val announce: Boolean = false,
+    /** Vibrate when an object is in the middle of the view. */
+    val haptics: Boolean = false,
+    val welcomed: Boolean = false,
+    /** Events older than this are deleted. 0 keeps everything. */
+    val retentionDays: Int = 0,
     /** How alike an object must look to a taught one to take its name. */
     val matchThreshold: Float = 0.70f,
 ) {

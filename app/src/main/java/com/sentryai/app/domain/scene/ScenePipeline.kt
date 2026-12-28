@@ -35,7 +35,9 @@ class ScenePipeline {
             Sensitivity.MEDIUM -> TrackingConfig(minHits = 3, timeoutMs = 1_500) to 2
             Sensitivity.LOW -> TrackingConfig(minHits = 5, timeoutMs = 3_000) to 3
         }
-        val confident = detections.filter { it.score >= settings.confidenceThreshold }
+        val confident = detections.filter {
+            it.score >= settings.confidenceThreshold && it.label !in settings.hiddenLabels
+        }
         val result = tracker.update(confident, elapsedMs, config)
         return SceneUpdate(
             objects = result.visible,

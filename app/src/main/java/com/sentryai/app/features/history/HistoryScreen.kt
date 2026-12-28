@@ -45,6 +45,7 @@ import com.sentryai.app.domain.history.toCsv
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
 import java.text.DateFormat
+import java.util.Calendar
 import java.util.Date
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
@@ -73,8 +74,18 @@ class HistoryViewModel @Inject constructor(private val repository: HistoryReposi
             }
         }
 
+    fun deleteAll(ids: List<Long>) = viewModelScope.launch { ids.forEach { repository.deleteEvent(it) } }
+
     fun delete(id: Long) = viewModelScope.launch { repository.deleteEvent(id) }
 }
+
+private fun startOfDay(daysAgo: Int): Long = Calendar.getInstance().apply {
+    add(Calendar.DAY_OF_YEAR, -daysAgo)
+    set(Calendar.HOUR_OF_DAY, 0)
+    set(Calendar.MINUTE, 0)
+    set(Calendar.SECOND, 0)
+    set(Calendar.MILLISECOND, 0)
+}.timeInMillis
 
 @Composable
 fun HistoryRoute(viewModel: HistoryViewModel = hiltViewModel()) {
@@ -82,10 +93,15 @@ fun HistoryRoute(viewModel: HistoryViewModel = hiltViewModel()) {
     var query by rememberSaveable { mutableStateOf("") }
     var category by rememberSaveable { mutableStateOf(EventCategory.ALL) }
     var selected by remember { mutableStateOf<StoredEvent?>(null) }
-    val shown = remember(events, query, category) { events.search(query, category) }
+    var days by rememberSaveable { mutableStateOf(0) }
+    val shown = remember(events, query, category, days) {
+        val since = if (days == 0) 0 else startOfDay(daysAgo = days - 1)
+        events.search(query, category).filter { it.timeMs >= since }
+    }
     val format = remember { DateFormat.getDateTimeInstance() }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var confirmDelete by remember { mutableStateOf(false) }
     var exportMessage by remember { mutableStateOf<String?>(null) }
     val save = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("text/csv"),
@@ -119,10 +135,18 @@ fun HistoryRoute(viewModel: HistoryViewModel = hiltViewModel()) {
                 FilterChip(selected = category == it, onClick = { category = it }, label = { Text(it.title) })
             }
         }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(0 to "All time", 1 to "Today", 7 to "7 days").forEach { (value, title) ->
+                FilterChip(selected = days == value, onClick = { days = value }, label = { Text(title) })
+            }
+        }
         if (shown.isEmpty()) {
             Text("No events to show.")
         } else {
-            TextButton(onClick = { save.launch("sentry-events.csv") }) { Text("Export CSV") }
+            Row {
+                TextButton(onClick = { save.launch("sentry-events.csv") }) { Text("Export CSV") }
+                TextButton(onClick = { confirmDelete = true }) { Text("Delete these ${shown.size}") }
+            }
         }
         exportMessage?.let { Text(it) }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -135,6 +159,21 @@ fun HistoryRoute(viewModel: HistoryViewModel = hiltViewModel()) {
                 }
             }
         }
+    }
+
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("Delete ${shown.size} events?") },
+            text = { Text("This removes every event in the current list and cannot be undone.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.deleteAll(shown.map { it.id })
+                    confirmDelete = false
+                }) { Text("Delete") }
+            },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
+        )
     }
 
     selected?.let { event ->

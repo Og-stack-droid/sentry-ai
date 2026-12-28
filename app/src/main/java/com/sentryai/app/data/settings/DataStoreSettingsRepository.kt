@@ -6,6 +6,8 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import com.sentryai.app.domain.events.ZonePreset
@@ -34,6 +36,11 @@ class DataStoreSettingsRepository @Inject constructor(
         val ALERT_LABELS = stringSetPreferencesKey("alert_labels")
         val ZONE_ALERTS = booleanPreferencesKey("zone_alerts")
         fun option(option: Option) = booleanPreferencesKey("option_" + option.name.lowercase())
+        val HIDDEN = stringSetPreferencesKey("hidden_labels")
+        val COOLDOWN = intPreferencesKey("cooldown_seconds")
+        val SNOOZE = longPreferencesKey("snooze_until")
+        val ACCENT = intPreferencesKey("accent")
+        val RETENTION = intPreferencesKey("retention_days")
         val MATCH = floatPreferencesKey("match_threshold")
     }
 
@@ -57,6 +64,18 @@ class DataStoreSettingsRepository @Inject constructor(
                 spokenAlerts = prefs[Keys.option(Option.SPOKEN_ALERTS)] ?: false,
                 nightOnly = prefs[Keys.option(Option.NIGHT_ONLY)] ?: false,
                 batterySaver = prefs[Keys.option(Option.BATTERY_SAVER)] ?: false,
+                privateMode = prefs[Keys.option(Option.PRIVATE_MODE)] ?: false,
+                hiddenLabels = prefs[Keys.HIDDEN] ?: emptySet(),
+                cooldownSeconds = (prefs[Keys.COOLDOWN] ?: 30).coerceIn(10, 300),
+                snoozeUntilMs = prefs[Keys.SNOOZE] ?: 0,
+                lightTheme = prefs[Keys.option(Option.LIGHT_THEME)] ?: false,
+                highContrast = prefs[Keys.option(Option.HIGH_CONTRAST)] ?: false,
+                largeText = prefs[Keys.option(Option.LARGE_TEXT)] ?: false,
+                accent = prefs[Keys.ACCENT] ?: 0,
+                announce = prefs[Keys.option(Option.ANNOUNCE)] ?: false,
+                haptics = prefs[Keys.option(Option.HAPTICS)] ?: false,
+                welcomed = prefs[Keys.option(Option.WELCOMED)] ?: false,
+                retentionDays = prefs[Keys.RETENTION] ?: 0,
                 accurateModel = prefs[Keys.option(Option.ACCURATE_MODEL)] ?: false,
                 matchThreshold = (prefs[Keys.MATCH] ?: 0.70f).coerceIn(0.5f, 0.9f),
             )
@@ -99,6 +118,29 @@ class DataStoreSettingsRepository @Inject constructor(
 
     override suspend fun setOption(option: Option, value: Boolean) {
         store.edit { it[Keys.option(option)] = value }
+    }
+
+    override suspend fun setHidden(label: String, hidden: Boolean) {
+        store.edit {
+            val current = it[Keys.HIDDEN] ?: emptySet()
+            it[Keys.HIDDEN] = if (hidden) current + label else current - label
+        }
+    }
+
+    override suspend fun setCooldown(seconds: Int) {
+        store.edit { it[Keys.COOLDOWN] = seconds }
+    }
+
+    override suspend fun setSnoozeUntil(timeMs: Long) {
+        store.edit { it[Keys.SNOOZE] = timeMs }
+    }
+
+    override suspend fun setAccent(index: Int) {
+        store.edit { it[Keys.ACCENT] = index }
+    }
+
+    override suspend fun setRetentionDays(days: Int) {
+        store.edit { it[Keys.RETENTION] = days }
     }
 
     override suspend fun reset() {

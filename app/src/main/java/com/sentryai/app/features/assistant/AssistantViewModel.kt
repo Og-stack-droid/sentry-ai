@@ -58,6 +58,7 @@ class AssistantViewModel @Inject constructor(
                     events = history.events.first(),
                     lastLabel = lastLabel,
                     around = live.around,
+                    timeOf = { DateFormat.getDateTimeInstance().format(Date(it)) },
                     todayStartMs = Calendar.getInstance().apply {
                         set(Calendar.HOUR_OF_DAY, 0)
                         set(Calendar.MINUTE, 0)

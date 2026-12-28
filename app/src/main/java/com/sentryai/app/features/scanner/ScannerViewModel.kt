@@ -1,5 +1,6 @@
 package com.sentryai.app.features.scanner
 
+import com.sentryai.app.domain.scene.MotionNotes
 import android.graphics.Bitmap
 import android.os.SystemClock
 import androidx.camera.core.Preview
@@ -51,6 +52,8 @@ data class ScannerState(
     val hasTorch: Boolean = false,
     val torchOn: Boolean = false,
     val zoom: Float = 0f,
+    val lowLight: Boolean = false,
+    val haptics: Boolean = false,
     /** Bumped by Retry so the screen binds the camera again. */
     val attempt: Int = 0,
 )
@@ -82,6 +85,7 @@ class ScannerViewModel @Inject constructor(
     private val relabeler = Relabeler()
     private val motion = MotionGate()
     private var still = false
+    private val notes = MotionNotes()
 
     // Only touched on the analysis thread.
     private var lastProcessedNanos = 0L
@@ -91,7 +95,7 @@ class ScannerViewModel @Inject constructor(
         viewModelScope.launch {
             repository.settings.collect { value ->
                 settings = value
-                _state.update { it.copy(zone = value.zone, showStats = value.showPerformanceStats) }
+                _state.update { it.copy(zone = value.zone, showStats = value.showPerformanceStats, haptics = value.haptics) }
             }
         }
     }
@@ -157,6 +161,8 @@ class ScannerViewModel @Inject constructor(
         _state.update { it.copy(zoom = value) }
     }
 
+    fun pinch(factor: Float) = setZoom((_state.value.zoom + (factor - 1f) * 0.5f).coerceIn(0f, 1f))
+
     fun togglePause() {
         val pause = !_state.value.paused
         _state.update { it.copy(paused = pause) }
@@ -181,6 +187,7 @@ class ScannerViewModel @Inject constructor(
         camera.runOnAnalysisThread {
             pipeline.reset()
             motion.reset()
+            notes.reset()
             still = false
             recorder.stop(System.currentTimeMillis())
             meter.reset()
@@ -203,10 +210,12 @@ class ScannerViewModel @Inject constructor(
             if (_state.value.paused) return
 
             val objects = track(bitmap, detections, finished)
+            val dark = isDark(bitmap)
             val fps = meter.onFrame(frame.timestampNanos)
             _state.update {
                 it.copy(
                     objects = objects,
+                    lowLight = dark,
                     imageWidth = frame.width,
                     imageHeight = frame.height,
                     inferenceMs = finished - started,
@@ -241,7 +250,8 @@ class ScannerViewModel @Inject constructor(
         )
         store.publish(coloured, now)
         recorder.record(coloured, settings, now)
-        return coloured.objects
+        val byId = notes.update(coloured.objects, elapsedMs)
+        return coloured.objects.map { it.copy(note = byId[it.id]) }
     }
 
     /** Samples a grid from the middle of the box, where the object most likely is. */
@@ -255,6 +265,19 @@ class ScannerViewModel @Inject constructor(
             )
         }
         return ColorNamer.name(pixels)
+    }
+
+    /** Average brightness of a coarse grid over the whole frame. */
+    private fun isDark(bitmap: Bitmap): Boolean {
+        var total = 0
+        for (i in 0 until GRID * GRID) {
+            val pixel = bitmap.getPixel(
+                (i % GRID) * (bitmap.width - 1) / (GRID - 1),
+                (i / GRID) * (bitmap.height - 1) / (GRID - 1),
+            )
+            total += ((pixel shr 16 and 0xFF) + (pixel shr 8 and 0xFF) + (pixel and 0xFF)) / 3
+        }
+        return total / (GRID * GRID) < 45
     }
 
     private fun fail(message: String) {

@@ -48,6 +48,7 @@ interface HistoryRepository {
     suspend fun sceneLabels(sceneId: Long): List<String>
     suspend fun deleteEvent(id: Long)
     suspend fun clear()
+    suspend fun deleteBefore(timeMs: Long)
 }
 
 interface ConversationRepository {

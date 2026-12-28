@@ -131,6 +131,9 @@ interface TaughtDao {
     @Query("SELECT * FROM taught_objects ORDER BY name, id")
     fun all(): Flow<List<TaughtEntity>>
 
+    @Query("UPDATE taught_objects SET name = :newName WHERE name = :name")
+    suspend fun rename(name: String, newName: String)
+
     @Query("DELETE FROM taught_objects WHERE name = :name")
     suspend fun delete(name: String)
 }
@@ -196,6 +199,10 @@ interface HistoryDao {
 
     @Query("DELETE FROM events WHERE id = :id")
     suspend fun deleteEvent(id: Long)
+
+    /** Their detections and events are removed with them. */
+    @Query("DELETE FROM scenes WHERE timeMs < :timeMs")
+    suspend fun deleteScenesBefore(timeMs: Long)
 
     /** Sessions, scenes, detections and events go with their settings row. */
     @Query("DELETE FROM user_settings")
